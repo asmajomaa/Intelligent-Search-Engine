@@ -5,8 +5,10 @@ from __future__ import annotations
 import pytest
 
 from core.tokenizer import (
+    CONTRACTION_STOP_WORDS,
     STOP_WORDS,
     Tokenizer,
+    is_stop_word,
     stem_token,
     term_frequencies,
     tokenize,
@@ -18,7 +20,7 @@ def test_basic_tokenisation_lowercases_and_splits():
 
 
 def test_punctuation_and_apostrophes():
-    assert tokenize("don't stop") == ["dont", "stop"]
+    assert tokenize("don't stop", remove_stop_words=False) == ["dont", "stop"]
     assert tokenize("it’s fine") == ["fine"]
     assert tokenize("e-mail: user@host") == ["mail", "user", "host"]
 
@@ -67,6 +69,18 @@ def test_unicode_letters_are_not_tokens():
         # Porter step 1a: "-sses" -> "-ss", independently of the stem's length.
         ("sses", "ss"),
         ("glasses", "glass"),
+        ("cases", "case"),
+        ("users", "user"),
+        ("houses", "house"),
+        ("databases", "database"),
+        ("assets", "asset"),
+        ("ideas", "idea"),
+        ("photos", "photo"),
+        # Words that end in s but are not plurals stay whole.
+        ("bias", "bias"),
+        ("analysis", "analysis"),
+        ("class", "class"),
+        ("jesus", "jesus"),
     ],
 )
 def test_stemmer(word, expected):
@@ -103,3 +117,26 @@ def test_term_frequencies_preserve_first_seen_order():
 
 def test_stop_word_table_has_no_duplicates():
     assert len(STOP_WORDS) == len({word for word in STOP_WORDS})
+
+
+def test_contractions_are_filtered_after_apostrophe_removal():
+    assert tokenize("I don't know, it isn't mine and they can't say") == ["know", "mine", "say"]
+    assert tokenize("DON'T Can\u2019t won't") == []
+
+
+def test_every_listed_contraction_matches_what_the_text_pipeline_produces():
+    for contraction in CONTRACTION_STOP_WORDS:
+        (token,) = tokenize(contraction, remove_stop_words=False)
+        assert is_stop_word(token), contraction
+        assert tokenize(contraction) == []
+
+
+def test_ordinary_words_that_resemble_contractions_survive():
+    assert tokenize("well shed wed ill lets") == ["well", "shed", "wed", "ill", "lets"]
+
+
+def test_stop_table_is_sorted_and_free_of_duplicates():
+    from core.tokenizer import _STOP_SORTED
+
+    assert list(_STOP_SORTED) == sorted(_STOP_SORTED)
+    assert len(_STOP_SORTED) == len(set(_STOP_SORTED))

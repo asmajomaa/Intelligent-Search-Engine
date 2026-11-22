@@ -79,6 +79,8 @@ def run() -> Dict[str, object]:
     graph = engine.graph
     node_count = graph.node_count()
     edge_count = graph.edge_count()
+    citation_records = engine.legal.citation_records
+    unresolved = engine.legal.unresolved
     average_degree = graph.average_degree()
     print(
         f"[bench_graph] real graph: V={node_count} E={edge_count} "
@@ -154,6 +156,8 @@ def run() -> Dict[str, object]:
         [
             ("nodes (cases)", node_count),
             ("edges (citations)", edge_count),
+            ("citation records", citation_records),
+            ("unresolved external citations", unresolved),
             ("average out-degree", f"{average_degree:.3f}"),
             ("isolated nodes (degree 0)", degree_histogram.get(0, 0)),
             (
@@ -187,6 +191,8 @@ def run() -> Dict[str, object]:
     return {
         "nodes": node_count,
         "edges": edge_count,
+        "citation_records": citation_records,
+        "unresolved": unresolved,
         "average_degree": average_degree,
         "isolated": degree_histogram.get(0, 0),
         "edge_classes": edge_rows,

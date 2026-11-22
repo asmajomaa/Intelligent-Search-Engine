@@ -18,6 +18,9 @@ import sys
 import time
 from typing import Dict, List
 
+# Allow ``python web/run_tests.py`` as well as ``python -m web.run_tests``.
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 from config import PACKAGE_ROOT, TABLES_DIR
 
 #: Matches pytest's verbose line, e.g.
@@ -99,7 +102,8 @@ def main() -> int:
     """CLI entry point.
 
     Returns:
-        ``0`` when the suite passed, ``1`` otherwise.
+        ``0`` when the suite passed, ``1`` when a test failed, pytest exited
+        non-zero, or no tests were collected.
 
     Complexity:
         Time dominated by pytest.
@@ -113,7 +117,10 @@ def main() -> int:
         f"[tests] {payload['passed']} passed, {payload['failed']} failed, "
         f"{payload['skipped']} skipped in {payload['duration_s']}s -> {path}"
     )
-    return 0 if payload["failed"] == 0 else 1
+    if payload["total"] == 0:
+        print("[tests] no tests were collected: the suite failed to load")
+        return 1
+    return 0 if payload["failed"] == 0 and payload["exit_code"] == 0 else 1
 
 
 if __name__ == "__main__":

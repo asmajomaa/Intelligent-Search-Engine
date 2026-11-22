@@ -16,8 +16,7 @@ pytest                                     # the suite
 
 ## 7.1 Build (the baseline for every later number)
 
-`report/tables/transcript_build.txt`, from
-`python main.py --build --cache cache/engine.pkl`:
+Output from `python main.py --build --cache cache/engine.pkl`:
 
 ```text
 [BUILD] load corpora (18719 news / 3890 cases)   16.13s
@@ -495,7 +494,7 @@ engine function builds a plain `dict`/`set` lookup table.
 
 ## 7.10 The workbench
 
-`python -m web.screenshot` produced `report/diagrams/ui_*.png` and reported:
+The optional visual check, run with `python -m web.screenshot`, reported:
 
 ```text
 [screenshot] phone horizontal overflow: False

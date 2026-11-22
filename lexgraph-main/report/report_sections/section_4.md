@@ -48,7 +48,7 @@ inertia of 17888.09, i.e. the swap changed no result.
 
 Mermaid source: `report/diagrams/uml_class.mmd`. A hand-drawn SVG fallback
 (`report/diagrams/uml_class.svg`) exists so the diagram renders without a
-JavaScript runtime; the PNG is in `report/diagrams/uml_class_preview.png`.
+JavaScript runtime.
 
 ```mermaid
 classDiagram

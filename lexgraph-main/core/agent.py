@@ -19,17 +19,22 @@ transcript can be pasted straight into the report.
 
 from __future__ import annotations
 
+import re
 import time
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from config import (
+    CASE_CITATION_PATTERN,
+    CASE_ID_PATTERN,
+    CITATION_KEYWORDS,
     DEFAULT_BFS_DEPTH,
     DEFAULT_PROBE_CLUSTERS,
-    RELATIONAL_KEYWORDS,
+    LEGAL_CONTEXT_WORDS,
+    WEAK_RELATIONAL_KEYWORDS,
 )
 from core.bm25 import BM25
 from core.inverted_index import ClusterFilter, InvertedIndex
-from data.load_legal_cases import LegalCorpus
+from data.load_legal_cases import LegalCorpus, citation_key
 from ml.kmeans import KMeans
 from ml.vectorizer import TFIDFVectorizer
 from structures.graph import CitationGraph
@@ -62,6 +67,7 @@ class AgentResult:
         "timings",
         "stats",
         "answer",
+        "error",
     )
 
     def __init__(
@@ -75,6 +81,7 @@ class AgentResult:
         timings: Dict[str, float],
         stats: Dict[str, float],
         answer: str,
+        error: Optional[str] = None,
     ) -> None:
         """Create one result record.
 
@@ -88,6 +95,8 @@ class AgentResult:
             timings: Stage name -> milliseconds.
             stats: Measured counters.
             answer: Natural-language answer.
+            error: Explicit failure message (for example an unknown case id),
+                or ``None`` when the run succeeded.
 
         Complexity: Time O(1); space O(1) beyond the referenced sequences.
         """
@@ -100,6 +109,7 @@ class AgentResult:
         self.timings = timings
         self.stats = stats
         self.answer = answer
+        self.error = error
 
     @property
     def total_ms(self) -> float:
@@ -130,6 +140,7 @@ class AgentResult:
             "total_ms": self.total_ms,
             "stats": self.stats,
             "answer": self.answer,
+            "error": self.error,
         }
 
     def __repr__(self) -> str:
@@ -143,6 +154,78 @@ class AgentResult:
         )
 
 
+_CASE_ID_RE = re.compile(CASE_ID_PATTERN)
+_CASE_CITATION_RE = re.compile(CASE_CITATION_PATTERN)
+_WORD_RE = re.compile(r"[a-z]+")
+
+
+def _words_with_positions(query: str) -> List[Tuple[str, int]]:
+    """Lower-case alphabetic words of ``query`` with their start offsets.
+
+    Args:
+        query: Raw query.
+
+    Returns:
+        ``(word, offset)`` pairs in reading order.
+
+    Complexity:
+        Time O(len(query)); space O(number of words).
+    """
+    return [(match.group(0), match.start()) for match in _WORD_RE.finditer(query.lower())]
+
+
+def explicit_case_references(query: str) -> List[str]:
+    """Case ids and neutral citations written out in the query.
+
+    Args:
+        query: Raw query.
+
+    Returns:
+        References such as ``"99_9999"`` or ``"[2006] fca 584"``; empty when
+        the query names no case.
+
+    Complexity:
+        Time O(len(query)); space O(number of references).
+    """
+    lowered = query.lower()
+    found = [match.group(0) for match in _CASE_ID_RE.finditer(lowered)]
+    found += [" ".join(match.group(0).split()) for match in _CASE_CITATION_RE.finditer(lowered)]
+    return found
+
+
+def relational_keywords(query: str) -> List[str]:
+    """The keywords that send ``query`` to the citation graph.
+
+    Citation words (``cite``, ``cited``, ``precedent`` ...) qualify on their
+    own.  Ordinary words (``reference``, ``applied``, ``followed`` ...) qualify
+    only next to a legal signal: a case id, a neutral citation or a word from
+    ``LEGAL_CONTEXT_WORDS``.  Matching is by whole word, so ``"excited"`` and
+    ``"precedence"`` match nothing.
+
+    Args:
+        query: Raw query.
+
+    Returns:
+        Matched keywords in configuration order; empty for a lexical query.
+
+    Complexity:
+        Time O(len(query)); space O(number of words).
+    """
+    present: HashSetTable = HashSetTable()
+    for word, _offset in _words_with_positions(query):
+        present.put(word, 1)
+    matched = [keyword for keyword in CITATION_KEYWORDS if present.contains(keyword)]
+    legal_context = bool(explicit_case_references(query))
+    if not legal_context:
+        for word in LEGAL_CONTEXT_WORDS:
+            if present.contains(word):
+                legal_context = True
+                break
+    if legal_context:
+        matched += [kw for kw in WEAK_RELATIONAL_KEYWORDS if present.contains(kw)]
+    return matched
+
+
 def is_relational(query: str) -> bool:
     """Rule-based intent classifier.
 
@@ -150,30 +233,63 @@ def is_relational(query: str) -> bool:
         query: Raw query.
 
     Returns:
-        ``True`` when a relational keyword appears as a word in the query.
+        ``True`` when :func:`relational_keywords` finds a keyword.
+
+    Complexity:
+        Time O(len(query)); space O(number of words).
+    """
+    return bool(relational_keywords(query))
+
+
+def seed_position(query: str, external_id: str) -> int:
+    """Offset at which ``external_id`` appears in ``query`` as a whole token.
+
+    Args:
+        query: Raw query.
+        external_id: Case id such as ``"06_584"``.
+
+    Returns:
+        The offset, or ``-1`` when the id is not written in the query.
 
     Complexity:
         Time O(len(query)); space O(1).
-
-    The match is word-based, not substring: ``"precedence"`` must not fire the
-    ``"precedent"`` rule, and ``"excited"`` must not fire ``"cite"``.
     """
-    lowered = query.lower()
-    words: HashSetTable = HashSetTable()
-    current: List[str] = []
-    for char in lowered:
-        if "a" <= char <= "z":
-            current.append(char)
-        else:
-            if current:
-                words.put("".join(current), 1)
-                current = []
-    if current:
-        words.put("".join(current), 1)
-    for keyword in RELATIONAL_KEYWORDS:
-        if words.contains(keyword):
-            return True
-    return False
+    pattern = r"(?<![0-9a-z_])" + re.escape(external_id.lower()) + r"(?![0-9a-z_])"
+    match = re.search(pattern, query.lower())
+    return match.start() if match else -1
+
+
+def citation_direction(query: str, seed_offset: int = -1) -> str:
+    """Which edges a citation question asks for.
+
+    ``"which cases cite X"`` wants the cases that cite X, i.e. the seed's
+    *incoming* edges.  ``"cases cited by X"`` and ``"what does X cite"`` want
+    the seed's *outgoing* edges.  Where the case sits relative to the verb
+    decides the active forms; a passive ``"X was cited"`` means incoming.  Any
+    other relational wording is ambiguous and follows both directions.
+
+    Args:
+        query: Raw query.
+        seed_offset: Offset of the case id in the query, or ``-1`` when it is
+            unknown (the case is then assumed to come after the verb).
+
+    Returns:
+        ``"in"``, ``"out"`` or ``"both"``.
+
+    Complexity:
+        Time O(len(query)); space O(number of words).
+    """
+    words = _words_with_positions(query)
+    for index, (word, offset) in enumerate(words):
+        seed_after = seed_offset < 0 or seed_offset > offset
+        if word == "cited":
+            followed_by = index + 1 < len(words) and words[index + 1][0] == "by"
+            if followed_by:
+                return "out" if seed_after else "in"
+            return "in"
+        if word in ("cite", "cites", "citing"):
+            return "in" if seed_after else "out"
+    return "both"
 
 
 class ReActAgent:
@@ -271,13 +387,9 @@ class ReActAgent:
         Complexity:
             Time O(len(query)); space O(1).
         """
-        relational = is_relational(query)
+        matched = relational_keywords(query)
+        relational = bool(matched)
         intent = "RELATIONAL" if relational else "LEXICAL"
-        matched = [
-            keyword
-            for keyword in RELATIONAL_KEYWORDS
-            if keyword in query.lower().split()
-        ] if relational else []
         if relational:
             detail = f"relational keyword(s) {matched} -> citation-graph path"
         else:
@@ -322,7 +434,8 @@ class ReActAgent:
         if intent == "RELATIONAL":
             return "relational", self._act_relational(query, k, bfs_depth, edge_type)
         if mode == "ml" and self.kmeans is not None and self.vectorizer is not None:
-            return "ml", self._act_ml(query, k, probe_clusters)
+            payload = self._act_ml(query, k, probe_clusters)
+            return ("baseline" if payload.get("ml_fallback") else "ml"), payload
         return "baseline", self._act_baseline(query, k)
 
     def _act_baseline(self, query: str, k: int) -> Dict[str, object]:
@@ -374,6 +487,19 @@ class ReActAgent:
         assert self.vectorizer is not None and self.kmeans is not None
         query_vector = self.vectorizer.transform_text(query)
         vectorize_ms = (time.perf_counter() - started) * 1000.0
+        if query_vector.nnz == 0:
+            # No query term is in the clustering vocabulary: the vector is all
+            # zeros, every centroid is equally near, and pruning would pick
+            # clusters arbitrarily.  Score the whole corpus instead.
+            payload = self._act_baseline(query, k)
+            payload["stats"]["candidate_pool"] = float(self.news_index.N)  # type: ignore[index]
+            payload["ml_fallback"] = True
+            payload["logs"].insert(  # type: ignore[attr-defined]
+                0,
+                "[AGENT][ACT] lexical/ml: no query term in the ML vocabulary "
+                "(nnz=0) -> falling back to baseline BM25 over all documents",
+            )
+            return payload
 
         probe_started = time.perf_counter()
         nearest = self.kmeans.predict_top_n(query_vector, max(1, probe_clusters))
@@ -437,14 +563,37 @@ class ReActAgent:
         logs: List[str] = []
         seed_id: Optional[int] = None
         resolution = "query"
+        references = explicit_case_references(query)
 
         if self.legal_corpus is not None:
             seed_id = self._extract_case_id(query)
+            if seed_id is not None and references and not self._seed_matches(seed_id, references):
+                # A fuzzy fragment (a bare year, say) picked some other case.
+                seed_id = None
             logs.append(
                 f"[AGENT][ACT] relational: resolving case reference from the query -> "
                 f"{self._describe_case(seed_id) if seed_id is not None else 'none found'}"
             )
         if seed_id is None:
+            if references:
+                # The user named a case that is not in the corpus.  Searching
+                # for "the closest" case would answer about a different one.
+                message = f"Case not found: {', '.join(references)} is not in the citation graph."
+                logs.append(f"[AGENT][OBSERVE] {message} No fallback search was run.")
+                return {
+                    "ranked": [],
+                    "nodes": [],
+                    "stats": {
+                        "corpus_size": float(self.legal_index.N),
+                        "candidates_scored": 0.0,
+                        "graph_nodes": float(self.graph.node_count()),
+                        "graph_edges": float(self.graph.edge_count()),
+                        "clusters_probed": 0.0,
+                    },
+                    "logs": logs,
+                    "elapsed_ms": (time.perf_counter() - started) * 1000.0,
+                    "error": message,
+                }
             resolution = "bm25_top1"
             fallback = self.legal_scorer.search(query, 1)
             logs.append(
@@ -477,15 +626,22 @@ class ReActAgent:
             if 0 <= seed_id < self.legal_index.N
             else str(seed_id)
         )
+        offset = seed_position(query, seed_external) if resolution == "query" else -1
+        direction = citation_direction(query, offset)
+        meaning = {
+            "in": "cases that cite the seed",
+            "out": "cases the seed cites",
+            "both": "cases linked in either direction",
+        }[direction]
         logs.append(
             f"[AGENT][ACT] relational: seed case {seed_external} "
             f"(resolution={resolution}), BFS depth={bfs_depth}, "
-            f"edge_type={edge_type or 'any'}, direction=both"
+            f"edge_type={edge_type or 'any'}, direction={direction} ({meaning})"
         )
 
         bfs_started = time.perf_counter()
         traversal = self.graph.bfs_traverse(
-            seed_external, max_depth=bfs_depth, edge_type=edge_type, direction="both"
+            seed_external, max_depth=bfs_depth, edge_type=edge_type, direction=direction
         )
         bfs_ms = (time.perf_counter() - bfs_started) * 1000.0
 
@@ -518,6 +674,13 @@ class ReActAgent:
             "graph_nodes": float(self.graph.node_count()),
             "graph_edges": float(self.graph.edge_count()),
             "bfs_reached": float(len(traversal)),
+            "bfs_direct": float(
+                sum(
+                    1
+                    for node, depth, parent, _edge in traversal
+                    if depth == 1 and parent == seed_external
+                )
+            ),
             "bfs_ms": bfs_ms,
             "seed_doc_id": float(seed_id),
         }
@@ -559,6 +722,8 @@ class ReActAgent:
         """
         logs: List[str] = []
         if path == "relational":
+            if payload.get("error"):
+                return [], [f"[AGENT][OBSERVE] {payload['error']}"]
             rows = list(payload.get("nodes", []))  # type: ignore[arg-type]
             logs.append(
                 f"[AGENT][OBSERVE] returning {len(rows)} connected case(s) "
@@ -596,13 +761,20 @@ class ReActAgent:
         logs.append(f"[AGENT][OBSERVE] returning {len(rows)} ranked document(s)")
         return rows, logs
 
-    def answer(self, path: str, rows: Sequence[Dict[str, object]], query: str) -> str:
+    def answer(
+        self,
+        path: str,
+        rows: Sequence[Dict[str, object]],
+        query: str,
+        stats: Optional[Dict[str, float]] = None,
+    ) -> str:
         """Compose the natural-language answer.
 
         Args:
             path: The path taken.
             rows: Result rows.
             query: Original query.
+            stats: Optional path statistics from the agent.
 
         Returns:
             One-paragraph answer; honest about an empty result set.
@@ -624,21 +796,35 @@ class ReActAgent:
             seed = rows[0]
             others = [row for row in rows if row.get("depth") not in (0, None)]
             seed_external = str(seed.get("external_id"))
-            citing = [row for row in others if str(row.get("parent")) == seed_external]
+            bfs_reached = int(
+                stats.get("bfs_reached", len(rows)) if stats is not None else len(rows)
+            )
+            visible_direct_count = sum(
+                1 for row in others if str(row.get("parent")) == seed_external
+            )
+            direct_count = int(
+                stats.get("bfs_direct", visible_direct_count)
+                if stats is not None
+                else visible_direct_count
+            )
             unique_classes: HashSetTable = HashSetTable()
             for row in others:
                 if row.get("edge_type"):
                     unique_classes.put(str(row.get("edge_type")), 1)
             edge_classes = sorted(unique_classes.keys())
-            classes_text = f" (edge types: {', '.join(edge_classes)})" if edge_classes else ""
+            classes_text = (
+                f" (shown edge types: {', '.join(edge_classes)})"
+                if edge_classes
+                else ""
+            )
             return (
                 f"Starting from {seed.get('title')!r} "
                 f"({seed.get('external_id')}), a breadth-first "
-                f"walk of the citation graph reached {len(others)} connected "
-                f"case(s) within the "
-                f"depth limit{classes_text}; {len(citing)} of them are directly "
-                f"connected to the "
-                f"seed (depth 1). Results are ordered by hop distance."
+                f"walk reached {max(0, bfs_reached - 1)} other connected case(s) "
+                f"({bfs_reached} including the seed) within the depth limit"
+                f"{classes_text}; {direct_count} are directly connected to the "
+                f"seed (depth 1). Returning {len(rows)} case(s) including the "
+                f"seed, ordered by hop distance."
             )
         top = rows[0]
         score = float(top.get("score") or 0.0)
@@ -696,7 +882,9 @@ class ReActAgent:
             baseline_ms = (time.perf_counter() - baseline_started) * 1000.0
 
         rows, observe_logs = self.observe(path, payload, k, baseline_ranked)
-        text = self.answer(path, rows, query)
+        stats: Dict[str, float] = dict(payload.get("stats", {}))  # type: ignore[arg-type]
+        error = payload.get("error")
+        text = str(error) if error else self.answer(path, rows, query, stats)
         answer_log = f"[AGENT][ANSWER] {text}"
         # `total_ms` is the path cost plus the reasoning/observe overhead that
         # would happen anyway.  The comparison baseline is extra work the
@@ -709,7 +897,6 @@ class ReActAgent:
         logs = list(reason_logs) + list(payload.get("logs", []))  # type: ignore[arg-type]
         logs += observe_logs + [answer_log]
 
-        stats: Dict[str, float] = dict(payload.get("stats", {}))  # type: ignore[arg-type]
         if baseline_ranked is not None:
             baseline_ids = HashSetTable()
             for _score, doc_id in baseline_ranked:
@@ -738,7 +925,10 @@ class ReActAgent:
             for line in logs:
                 print(line)
 
-        return AgentResult(query, intent, path, mode, rows, logs, timings, stats, text)
+        return AgentResult(
+            query, intent, path, mode, rows, logs, timings, stats, text,
+            str(error) if error else None,
+        )
 
     # -- helpers -----------------------------------------------------------
 
@@ -818,6 +1008,31 @@ class ReActAgent:
         self._external_index = mapping
         return mapping
 
+    def _seed_matches(self, doc_id: int, references: Sequence[str]) -> bool:
+        """Whether a resolved case is one of the cases the query names outright.
+
+        Args:
+            doc_id: Legal document identifier the resolver chose.
+            references: Output of :func:`explicit_case_references`.
+
+        Returns:
+            ``True`` when the case's file id or neutral citation equals a reference.
+
+        Complexity:
+            Time O(len(references)); space O(1).
+        """
+        external = self.legal_index.external_ids[doc_id].lower()
+        key = ""
+        if self.legal_corpus is not None:
+            key = self.legal_corpus.key_by_id.get(doc_id, "").lower()
+        for reference in references:
+            if reference == external:
+                return True
+            cited = citation_key(reference)
+            if cited is not None and key and cited.lower() == key:
+                return True
+        return False
+
     def _describe_case(self, doc_id: Optional[int]) -> str:
         """Human-readable label for a legal doc id.
 
@@ -852,4 +1067,12 @@ class ReActAgent:
         return f"{100.0 * part / whole:.1f}%"
 
 
-__all__ = ["ReActAgent", "AgentResult", "is_relational"]
+__all__ = [
+    "ReActAgent",
+    "AgentResult",
+    "is_relational",
+    "relational_keywords",
+    "explicit_case_references",
+    "citation_direction",
+    "seed_position",
+]

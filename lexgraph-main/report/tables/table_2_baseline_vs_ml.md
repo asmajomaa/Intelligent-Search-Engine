@@ -1,7 +1,7 @@
-# Baseline vs ML-accelerated BM25 (100 sampled queries, k=10)
+# Baseline vs ML-accelerated BM25 (100 sampled queries, k=10; queries with no ML-vocabulary term fall back to baseline BM25)
 
 | probe | baseline ms | ML ms | speedup | recall@10 | pool | pool % | scored | scored % |
 |---|---|---|---|---|---|---|---|---|
-| 1 | 1.498 | 1.011 | 1.48 | 29.6% | 3856 | 20.6% | 165 | 0.9% |
-| 2 | 1.498 | 1.114 | 1.34 | 46.9% | 5874 | 31.4% | 269 | 1.4% |
-| 3 | 1.498 | 1.222 | 1.23 | 55.0% | 7102 | 37.9% | 381 | 2.0% |
+| 1 | 1.089 | 0.883 | 1.23 | 44.1% | 5165 | 26.9% | 214 | 1.1% |
+| 2 | 1.089 | 0.995 | 1.09 | 65.9% | 7285 | 37.9% | 385 | 2.0% |
+| 3 | 1.089 | 1.073 | 1.01 | 74.3% | 8806 | 45.9% | 511 | 2.7% |

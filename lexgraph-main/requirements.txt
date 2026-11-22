@@ -13,7 +13,7 @@ matplotlib==3.10.9      # every figure under report/figures/
 scikit-learn==1.6.1     # K-Means and TF-IDF reference points in the comparison
 rank-bm25==0.2.2        # BM25 reference (top-10 agreement check)
 networkx==3.4.2         # BFS reference
-pytest==9.0.2           # the test suite (232 tests)
+pytest==9.0.2           # the test suite (284 tests)
 
 # Optional, for the UI verification harness only (web/screenshot.py):
 # playwright==1.48.0    # then: python -m playwright install chromium

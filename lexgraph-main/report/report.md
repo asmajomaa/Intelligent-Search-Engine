@@ -8,15 +8,14 @@
 | Subject | Sujet 6 — LEXGRAPH-RAG |
 | Datasets | 20 Newsgroups (Mitchell, 1997); Legal Case Reports (Galgani, 2010) |
 | Engine | pure Python; no `dict`-as-index, `heapq`, `networkx`, `scikit-learn` or `numpy` in the core |
-| Evidence | every number in this report was produced by running the committed code |
+| Status | archived detailed report; measurements predate the supplied dataset build |
 
-> **Data provenance.** All retrieval, clustering and graph results below were
-> produced from the **real** datasets (18,719 newsgroup posts; 3,890 legal
-> cases). The synthetic generators exist only so the project runs on a machine
-> without the corpora, and no reported result comes from them.
+> **Use `report/current_results.md` for current measurements.** This detailed
+> report preserves the previous analysis and its historical benchmark results.
+> Its 18,719-post newsgroups measurements do not describe the supplied archive.
 >
 > **Reproduction.** `python main.py --build`, then `python -m benchmarks.run_all`
-> regenerates every figure and table quoted here; `pytest` runs the 164 tests.
+> regenerates benchmark outputs; `pytest` runs the 284 tests.
 
 ## Contents
 
@@ -95,11 +94,10 @@ that produced them are printed beside the tables, and
 | 20 Newsgroups | `data/raw/20news-bydate-train` + `-test` (18,846 files: 11,314 + 7,532; `bydate` layout) | **18,719** after dropping posts whose cleaned body is under 20 characters | 20 newsgroup names, used **only** to score the clustering (purity / NMI / ARI) |
 | Legal Case Reports | `data/raw/corpus` (3,890 XML files, one case per file) | **3,890** | 17 citation classes found in the catchphrase markup, used as typed edge labels |
 
-The README repeats this mapping, because the brief asks for it explicitly:
- *all retrieval and clustering numbers in this report use the real corpora, not
- the synthetic fallbacks.* The synthetic generators (`data/synthetic.py`) exist
-so the project still runs on a machine without the datasets, and the loaders
-print which source they used; no result in this report was produced from them.
+ All retrieval and clustering measurements in this archived report use the
+ real corpora. The small synthetic generators now live under
+ `tests/synthetic_data.py` and are used only to keep unit tests fast; the
+ research-engine loaders fail clearly if either real corpus is missing.
 
 ## 1.3 What the deliverable does
 
@@ -117,7 +115,7 @@ pytest                                      # the full suite
 The build takes **193.00 s** end to end on the machine used for every
 measurement (Windows 11, CPython 3.10), of which K-Means is 93.74 s, the legal
 index 48.54 s and corpus loading 16.13 s. The full build transcript is in
-`report/tables/transcript_build.txt` and is reproduced in section 7.
+section 7.
 
 ---
 
@@ -570,7 +568,7 @@ inertia of 17888.09, i.e. the swap changed no result.
 
 Mermaid source: `report/diagrams/uml_class.mmd`. A hand-drawn SVG fallback
 (`report/diagrams/uml_class.svg`) exists so the diagram renders without a
-JavaScript runtime; the PNG is in `report/diagrams/uml_class_preview.png`.
+JavaScript runtime.
 
 ```mermaid
 classDiagram
@@ -1753,8 +1751,7 @@ pytest                                     # the suite
 
 ## 7.1 Build (the baseline for every later number)
 
-`report/tables/transcript_build.txt`, from
-`python main.py --build --cache cache/engine.pkl`:
+Output from `python main.py --build --cache cache/engine.pkl`:
 
 ```text
 [BUILD] load corpora (18719 news / 3890 cases)   16.13s
@@ -2003,7 +2000,7 @@ worst relative spread is 7.8 % and the naive line's is
 2.6 % — so the speedup column is not an artefact of noise.
 Raw rows are in `report/tables/table_1_query_time.csv`.
 
-![Query time vs corpus size](../figures/fig_1_query_time_vs_size.png)
+![Query time vs corpus size](figures/fig_1_query_time_vs_size.png)
 
 The naive line is linear in `N` (a least-squares slope of 0.25 ms per
 document); the custom line grows sub-linearly, because a query's cost is
@@ -2025,7 +2022,7 @@ baseline*, which is measured separately; `run()` reports both.
 | 2 | 1.498 | 1.114 | **1.34×** | **46.9%** | 5,874 | 31.4% | 269 | 1.4% |
 | 3 | 1.498 | 1.222 | **1.23×** | **55.0%** | 7,102 | 37.9% | 381 | 2.0% |
 
-![Baseline vs ML-accelerated BM25](../figures/fig_2_baseline_vs_ml.png)
+![Baseline vs ML-accelerated BM25](figures/fig_2_baseline_vs_ml.png)
 
 **Read the table honestly.** Pruning reduces the documents scored from an
 average of **1,082.29** per query (baseline) to **164.71** at probe 1 — a 6.6×
@@ -2061,9 +2058,9 @@ are future work, not knobs to turn here.
 | final inertia | 17,888.09 |
 | largest cluster share | 24.3 % |
 
-![Inertia vs iteration](../figures/fig_3a_kmeans_inertia.png)
-![PCA projection, predicted vs true](../figures/fig_3b_kmeans_scatter.png)
-![Cluster × label confusion matrix](../figures/fig_3c_kmeans_confusion.png)
+![Inertia vs iteration](figures/fig_3a_kmeans_inertia.png)
+![PCA projection, predicted vs true](figures/fig_3b_kmeans_scatter.png)
+![Cluster × label confusion matrix](figures/fig_3c_kmeans_confusion.png)
 
 The inertia curve drops from 34,335.36 (iteration 1) to 18,121.81 (iteration 2)
 once the seeding centres are first averaged with their assignments, then grinds
@@ -2144,7 +2141,7 @@ small; mean of five runs each:
 | 5,000 | 12,534 | 49.6133 | 5.2971 |
 | 10,000 | 25,087 | 102.6691 | 10.7930 |
 
-![BFS time vs V+E](../figures/fig_4_bfs_scaling.png)
+![BFS time vs V+E](figures/fig_4_bfs_scaling.png)
 
 The time is linear in `V + E` to within the noise: the cost per node+edge is
 `0.64/346 = 1.86 µs` at the smallest graph and
@@ -2232,7 +2229,7 @@ engine function builds a plain `dict`/`set` lookup table.
 
 ## 7.10 The workbench
 
-`python -m web.screenshot` produced `report/diagrams/ui_*.png` and reported:
+The optional visual check, run with `python -m web.screenshot`, reported:
 
 ```text
 [screenshot] phone horizontal overflow: False
@@ -2434,7 +2431,7 @@ worse" — the adjacency construction is not included in either timing.
 
 ## 8.6 The honest conclusion
 
-![Every comparison at once, on a log scale](../figures/fig_5_comparison.png)
+![Every comparison at once, on a log scale](figures/fig_5_comparison.png)
 
 The figure is the section in one picture: seven bars, each "my time ÷ the
 reference's time" on a multiplicative axis, with the dashed line at 1.0. Bars to

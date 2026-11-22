@@ -112,6 +112,7 @@ def run(repeats: int = BENCH_REPEATS) -> Dict[str, object]:
         recalls: List[float] = []
         scored: List[float] = []
         pools: List[float] = []
+        fallbacks = 0
 
         for index, query in enumerate(queries):
             mean, _std = time_call(
@@ -126,6 +127,7 @@ def run(repeats: int = BENCH_REPEATS) -> Dict[str, object]:
             recalls.append(recall)
             scored.append(float(result.stats["candidates_scored"]))
             pools.append(float(result.stats["candidate_pool"]))
+            fallbacks += int(result.path != "ml")
 
         baseline_mean = sum(baseline_times) / len(baseline_times)
         ml_mean = sum(ml_times) / len(ml_times)
@@ -143,6 +145,7 @@ def run(repeats: int = BENCH_REPEATS) -> Dict[str, object]:
             "pool": mean_pool,
             "pool_fraction": mean_pool / corpus if corpus else 0.0,
             "baseline_scored": sum(baseline_scored) / len(baseline_scored),
+            "fallbacks": fallbacks,
         }
         summary["probe"][probe] = entry
         rows.append(
@@ -225,7 +228,8 @@ def run(repeats: int = BENCH_REPEATS) -> Dict[str, object]:
     )
     write_markdown_table(
         "table_2_baseline_vs_ml.md",
-        "Baseline vs ML-accelerated BM25 (100 sampled queries, k=10)",
+        f"Baseline vs ML-accelerated BM25 ({len(queries)} sampled queries, k=10; "
+        f"queries with no ML-vocabulary term fall back to baseline BM25)",
         [
             "probe", "baseline ms", "ML ms", "speedup", "recall@10",
             "pool", "pool %", "scored", "scored %",

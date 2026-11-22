@@ -31,6 +31,7 @@ from benchmarks.common import (
     PALETTE,
     figure_path,
     matplotlib_backend,
+    stratified_sample,
     style_axes,
     time_call,
     write_csv,
@@ -288,24 +289,34 @@ def compare_bm25(engine, query_count: int = 25, k: int = 10) -> Dict[str, object
 
 
 def compare_kmeans(engine, sample: int = 4000) -> Dict[str, object]:
-    """Custom K-Means vs ``sklearn.cluster.KMeans`` on the same vectors.
+    """Custom K-Means vs ``sklearn.cluster.KMeans`` on the same sparse matrix.
+
+    Both implementations receive the *same* stratified sample as the *same*
+    ``scipy.sparse`` CSR matrix (no densifying), with the same k, seed,
+    ``max_iter`` and k-means++ initialisation.  The headline comparison is
+    single run against single run (``n_init=1``).  The library's default
+    ``n_init=10`` is reported as a separate reference row, because ten restarts
+    keep the best of ten local optima and so are not a like-for-like timing.
 
     Args:
         engine: A build engine.
-        sample: Number of documents to cluster (sklearn on the full corpus is
-            far slower than the pure-Python run and adds no information).
+        sample: Number of documents to cluster, drawn with every newsgroup
+            represented in proportion (the first N posts of the loader order are
+            one or two groups).
 
     Returns:
         Result mapping.
 
     Complexity:
-        Time O(sample x k x nnz x iters); space O(sample x M) dense.
+        Time O(sample x k x nnz x iters) for each fit; space O(sample x nnz).
     """
-    vectors = engine.vectorizer.transform(engine.news.documents[:sample])
-    truth = engine.news_index.labels[:sample]
+    chosen = stratified_sample(engine.news_index.labels, sample)
+    documents = [engine.news.documents[index] for index in chosen]
+    truth = [engine.news_index.labels[index] for index in chosen]
+    vectors = engine.vectorizer.transform(documents)
 
     def custom_fit() -> KMeans:
-        """Fit the custom clusterer."""
+        """Fit the custom clusterer once."""
         return KMeans(k=20, max_iter=60, seed=KMEANS_SEED).fit(vectors)
 
     custom_mean, _ = time_call(custom_fit, 1)
@@ -314,49 +325,54 @@ def compare_kmeans(engine, sample: int = 4000) -> Dict[str, object]:
     from ml.evaluation import nmi
 
     result: Dict[str, object] = {
-        "sample": sample,
+        "sample": len(chosen),
+        "categories": len(set(truth)),
         "custom_ms": custom_mean * 1000.0,
         "custom_inertia": custom_model.inertia,
         "custom_nmi": nmi(truth, custom_model.labels),
     }
 
     try:
-        import numpy as np
+        import scipy.sparse as sparse
         from sklearn.cluster import KMeans as SklearnKMeans
     except ImportError:
         result["sklearn"] = "not installed"
         return result
 
-    dense = np.zeros((len(vectors), vectors[0].dimension))
-    for row, vector in enumerate(vectors):
-        for coordinate, value in zip(vector.indices, vector.values):
-            dense[row, coordinate] = value
+    pointers = [0]
+    columns: List[int] = []
+    data: List[float] = []
+    for vector in vectors:
+        columns.extend(vector.indices)
+        data.extend(vector.values)
+        pointers.append(len(columns))
+    matrix = sparse.csr_matrix(
+        (data, columns, pointers), shape=(len(vectors), engine.vectorizer.dimension)
+    )
 
-    def sklearn_fit() -> object:
-        """Fit sklearn's K-Means with the same k, seed and iteration budget.
+    def fit_sklearn(restarts: int) -> Dict[str, float]:
+        """Fit sklearn on the shared sparse matrix and summarise the run."""
+        started = time.perf_counter()
+        model = SklearnKMeans(
+            n_clusters=20, n_init=restarts, random_state=KMEANS_SEED, max_iter=60
+        ).fit(matrix)
+        return {
+            "ms": (time.perf_counter() - started) * 1000.0,
+            "inertia": float(model.inertia_),
+            "nmi": nmi(truth, model.labels_.tolist()),
+            "iterations": float(model.n_iter_),
+            "n_init": float(restarts),
+        }
 
-        ``n_init=10`` is the library's own default and the honest setting: with
-        ``n_init=1`` sklearn stopped after 3 iterations at inertia 3889, a
-        noticeably worse local optimum than k-means++ alone reaches, which
-        would have inflated this project's apparent quality.  Comparing our
-        single k-means++ run against sklearn's ten restarts is the *stricter*
-        test, and the report says so.
-        """
-        model = SklearnKMeans(n_clusters=20, n_init=10, random_state=KMEANS_SEED, max_iter=60)
-        return model.fit(dense)
-
-    sklearn_mean, _ = time_call(sklearn_fit, 1)
-    sklearn_model = sklearn_fit()
-    result["sklearn"] = {
-        "ms": sklearn_mean * 1000.0,
-        "inertia": float(sklearn_model.inertia_),
-        "nmi": nmi(truth, sklearn_model.labels_.tolist()),
-    }
+    result["sklearn"] = fit_sklearn(1)
+    result["sklearn_n10"] = fit_sklearn(10)
     print(
-        f"[compare] kmeans: custom {custom_mean * 1000:.0f} ms "
-        f"(inertia {custom_model.inertia:.1f}, "
-        f"NMI {result['custom_nmi']:.4f}) vs sklearn {sklearn_mean * 1000:.0f} ms "
-        f"(inertia {sklearn_model.inertia_:.1f}, NMI {result['sklearn']['nmi']:.4f})"
+        f"[compare] kmeans on {len(chosen)} stratified docs: custom "
+        f"{custom_mean * 1000:.0f} ms (inertia {custom_model.inertia:.1f}, "
+        f"NMI {result['custom_nmi']:.4f}) vs sklearn n_init=1 "
+        f"{result['sklearn']['ms']:.0f} ms (inertia {result['sklearn']['inertia']:.1f}, "
+        f"NMI {result['sklearn']['nmi']:.4f}); n_init=10 "
+        f"{result['sklearn_n10']['ms']:.0f} ms (inertia {result['sklearn_n10']['inertia']:.1f})"
     )
     return result
 
@@ -538,15 +554,26 @@ def run() -> Dict[str, object]:
     if isinstance(sklearn_kmeans, dict):
         kmeans_rows.append(
             (
-                "sklearn.cluster.KMeans",
+                "sklearn.cluster.KMeans (n_init=1)",
                 f"{sklearn_kmeans['ms']:.0f} ms",
                 f"{sklearn_kmeans['inertia']:.1f}",
                 f"{sklearn_kmeans['nmi']:.4f}",
             )
         )
+    sklearn_restarts = kmeans_result.get("sklearn_n10")
+    if isinstance(sklearn_restarts, dict):
+        kmeans_rows.append(
+            (
+                "sklearn.cluster.KMeans (n_init=10, reference)",
+                f"{sklearn_restarts['ms']:.0f} ms",
+                f"{sklearn_restarts['inertia']:.1f}",
+                f"{sklearn_restarts['nmi']:.4f}",
+            )
+        )
     write_markdown_table(
         "table_5_kmeans_comparison.md",
-        f"K-Means comparison on {kmeans_result['sample']} documents (k=20, same seed)",
+        f"K-Means comparison on {kmeans_result['sample']} stratified documents "
+        f"(k=20, same sparse matrix, same seed; headline rows are single runs)",
         ["implementation", "fit time", "inertia", "NMI vs labels"],
         kmeans_rows,
     )

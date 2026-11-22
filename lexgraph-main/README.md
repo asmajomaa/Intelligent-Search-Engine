@@ -24,31 +24,66 @@ than promised.
 ```bash
 python -m pip install -r requirements.txt
 
-python main.py --build                                  # ~194 s, once
+python main.py --build                                  # build and cache the real datasets
 python main.py --query "hockey playoffs goalie" --k 5
 python main.py --query "hockey playoffs goalie" --mode ml --compare
 python main.py --query "which cases cite 06_584"
 python main.py --interactive
 python main.py --serve                                  # workbench UI at http://127.0.0.1:8000
 python -m benchmarks.run_all                            # every figure and table
-pytest                                                  # 232 tests
+pytest                                                  # 284 tests
 ```
 
 Python 3.10+ is required (`str | None` style typing is avoided, so 3.9 may work,
 but only 3.10 was verified).
 
+## Engine and execution flow
+
+The research engine is assembled in `engine.py`; `main.py` is its command-line
+entry point, and `web/server.py` exposes the same engine to the browser. The
+core query flow is:
+
+```text
+main.py / web request
+        ↓
+engine.get_engine() ── load cache/engine.pkl, or build if missing/stale
+        ↓
+ReActAgent: classify the query and choose a path
+        ├── citation query → resolve case → BFS over the legal citation graph
+        ├── lexical baseline → tokenize → inverted index → BM25 → top-K heap
+        └── lexical ML → TF-IDF → choose clusters → restricted BM25 → top-K heap
+        ↓
+ranked results, answer, and timing/statistics
+```
+
+`python main.py --build` explicitly loads the datasets, builds both indexes and
+the citation graph, fits TF-IDF/K-Means, wires the agent, and writes the cache.
+After that, query commands reuse the cache. If it is absent or stale, query
+commands build it automatically. The `ml` mode is an optional speed/recall
+trade-off; `baseline` searches all matching postings. The agent is rule-based:
+citation-related words select the graph path, while other queries use lexical
+search.
+
 ---
 
 ## Datasets: which data produced which results
 
-The loaders print the source they used. **Every number in the report was
-produced from the real corpora, not from the synthetic fallbacks.**
+The engine requires the two original datasets and fails with a clear error if
+either one is missing. Synthetic documents are used only as small fixtures in
+the unit tests; they are not a runtime fallback or a source for research
+results. See [current_results.md](report/current_results.md) for measurements
+from the supplied archives. [report.md](report/report.md) preserves the
+detailed analysis from an earlier build and its historical measurements.
 
 | dataset | where it must live | expected layout | used for |
 |---|---|---|---|
-| 20 Newsgroups (Mitchell, 1997) | `data/raw/20news-bydate-train/` and `data/raw/20news-bydate-test/` (or `20news-18828/`) | one directory per newsgroup, one file per post | all lexical retrieval and all clustering numbers (18,719 documents, 20 categories) |
+| 20 Newsgroups (Mitchell, 1997) | `data/raw/20newsgroups/` (the supplied single-split archive) or `data/raw/20news-bydate-{train,test}/` | one directory per newsgroup, one file per post | lexical retrieval and clustering |
 | Legal Case Reports (Galgani, 2010) | `data/raw/corpus/` | one XML file per case in a nested year directory tree | all relational/graph numbers (3,890 cases, 3,077 citation edges) |
 
+* The supplied `twenty+newsgroups.zip` contains `20_newsgroups.tar.gz`; extract
+  that archive under `data/raw/` and name its folder `20newsgroups`. The supplied
+  `legal+case+reports.zip` already contains the `corpus/` folder; extract it
+  under `data/raw/`.
 * The 20 Newsgroups path can also be set with `LEXGRAPH_NEWSGROUPS`; the legal
   corpus is discovered under `data/raw` (`corpus/`, or `legal/`).
 * Body cleaning for newsgroups strips quoted lines (`> ...`) and everything
@@ -57,9 +92,9 @@ produced from the real corpora, not from the synthetic fallbacks.**
   corpus XML is not well-formed (`<catchphrase "id=c0">`, unquoted attribute
   values). Index text = catchphrases (boosted ×3) + body sentences; edges are
   case → cited case typed by the catchphrase class.
-* If a dataset is missing, `data/synthetic.py` generates a small stand-in so the
-  project still runs. The loader announces `source: synthetic`, and no reported
-  result comes from it.
+* The active engine reports the loaded corpus source in the build output and in
+  the workbench API. For the supplied archives, expect
+  `20news-single-split` and `legal-case-reports`.
 
 ---
 
@@ -79,28 +114,26 @@ produced from the real corpora, not from the synthetic fallbacks.**
 Every query prints the ReAct trace:
 
 ```text
-[AGENT][REASON] intent=LEXICAL: no relational keyword (mode=ml) -> lexical path
-[AGENT][ACT] lexical/ml: vectorised query (nnz=3), probing 2 cluster(s) [2, 1] in 0.05 ms
-[AGENT][ACT] candidate pool = 5597 of 18719 documents (29.9%); BM25 over candidates in 1.09 ms
-[AGENT][OBSERVE] scored 413 documents in 1.21 ms
-[AGENT][OBSERVE] recall vs baseline: 5/5 baseline results recovered (100.0%)
-[AGENT][ANSWER] 5 document(s) matched 'hockey playoffs goalie'. ...
+[AGENT][REASON] classify query intent
+[AGENT][ACT] run graph traversal or lexical retrieval
+[AGENT][OBSERVE] report matches, timings and search statistics
+[AGENT][ANSWER] summarize the strongest result
 ```
 
 ---
 
 ## Cache format
 
-`cache/engine.pkl` is a **single pickle** (about 219 MB) containing only plain
-Python values — lists, tuples, strings, numbers and dicts of those. Every custom
-structure is serialised through a `to_state()` method and rebuilt with
-`from_state()`, so the file holds no class definitions and cannot execute code
-when loaded.
+`cache/engine.pkl` is a **single pickle** (about 211 MiB for the supplied
+datasets) containing serialized engine state. Every custom structure is
+serialized through a `to_state()` method and rebuilt with `from_state()`.
+Because pickle files can execute code when loaded, only use a cache you built
+yourself or otherwise trust.
 
 A **fingerprint** is stored beside the payload:
 
 ```python
-{'version': 2, 'news': 18719, 'legal': 3890, 'vocab': 5000,
+{'version': 2, 'news': 19859, 'legal': 3890, 'vocab': 5000,
  'min_df': 2, 'k': 20, 'max_iter': 60, 'seed': 42, 'tokenizer': 'default-v1'}
 ```
 
@@ -108,8 +141,8 @@ It is compared with the current `config.py` on load, so changing a build
 parameter invalidates the cache instead of silently serving a stale model. A
 schema change requires bumping `CACHE_VERSION` in `engine.py`.
 
-Pickle was chosen over a hand-written text format because the payload is 1.4 M
-postings plus 18,719 documents; a text format would triple the size and add a
+Pickle was chosen over a hand-written text format because the payload is about
+1.45 M postings plus 19,859 documents; a text format would triple the size and add a
 parser with its own bugs, for a file that is machine-local and regenerated by
 `--build`. The trade-off is that the cache is not portable across Python
 versions — documented, and fixed by rebuilding.
@@ -125,9 +158,8 @@ lexgraph_rag/
 ├── main.py                   CLI: --build --query --interactive --serve --explain
 ├── data/
 │   ├── documents.py          the Document record
-│   ├── load_newsgroups.py    20 Newsgroups loader (bydate / 18828 / synthetic)
-│   ├── load_legal_cases.py   Legal Case Reports XML loader + citation records
-│   └── synthetic.py          offline fallbacks
+│   ├── load_newsgroups.py    20 Newsgroups loader (bydate / 18828)
+│   └── load_legal_cases.py   Legal Case Reports XML loader + citation records
 ├── structures/
 │   ├── hash_table.py         polynomial hash, chaining, PostingsTable
 │   ├── min_heap.py           binary heap + bounded TopKHeap
@@ -149,22 +181,25 @@ lexgraph_rag/
 │   ├── bench_graph.py        graph statistics, BFS scaling, depth profiles
 │   ├── compare_existing.py   vs dict / heapq / rank_bm25 / sklearn / networkx
 │   └── run_all.py            regenerates every figure and table
-├── tests/                    232 tests (pytest)
+├── tests/                    284 tests (pytest)
+│   └── synthetic_data.py     tiny fixtures for fast unit tests only
+│   └── test_data_loaders.py  ensures missing real corpora fail clearly
 ├── web/
 │   ├── server.py             JSON API + static workbench
 │   ├── workbench.html        Search / Tests / Complexity / Results views
 │   ├── run_tests.py          writes report/tables/tests.json
-│   └── screenshot.py         UI verification (light, dark, phone)
+│   └── screenshot.py         optional UI screenshot check
 ├── docs/
 │   ├── complexity.md         complexity proofs for every component
-│   ├── design_decisions.md   every non-obvious choice, what it replaced
-│   └── complexity_api_table.md  generated per-function table
+│   └── design_decisions.md   why important implementation choices were made
 └── report/
-    ├── report_sections/      section_1.md … section_9.md
+    ├── current_results.md    concise report for the supplied datasets
+    ├── report.md             archived detailed report from the earlier build
+    ├── report_sections/      source sections for the archived report
     ├── defense_script.md     5-minute defense, measured numbers only
     ├── figures/              PNGs from the benchmarks
-    ├── tables/               CSV + Markdown tables, summary.json, transcripts
-    ├── diagrams/             Mermaid sources, SVG + PNG diagrams, UI screenshots
+    ├── tables/               benchmark data, summary.json, test results
+    ├── diagrams/             Mermaid sources and SVG diagrams
     ├── bm25_worked_example.py   regenerates the hand-traced example
     ├── build_diagrams.py        writes the Mermaid and SVG diagrams
     └── generate_report.py       writes the per-function API table
@@ -172,26 +207,12 @@ lexgraph_rag/
 
 ---
 
-## Headline measured results
+## Results
 
-Full detail in `report/report_sections/section_7.md`; every number is in
-`report/tables/summary.json`.
-
-| finding | number |
-|---|---|
-| BM25 vs naive full scan, 18,719 docs | **3,215×** faster (1.446 ms vs 4,648.113 ms); peak **3,215×** at 18,719 docs |
-| BM25 agreement with `rank_bm25`, same tokenisation | **99.6 %** top-10 overlap, at 8.8× its query speed |
-| Hash table vs `dict` | 136.4× slower insert, 13.7× slower lookup, 1.80× memory |
-| Top-K heap vs `heapq` | 4.1× slower, **identical output** |
-| K-Means vs sklearn (4,000 docs, k=20) | 1.18× faster, inertia 3,789.9 vs 3,780.1, NMI 0.3458 vs 0.3539 |
-| K-Means quality on the full corpus | purity 0.3141, NMI 0.3078, ARI 0.1081 |
-| ML pruning speedup (probe 1/2/3) | 1.48× / 1.34× / 1.23× |
-| ML pruning Recall@10 (probe 1/2/3) | **29.6 % / 46.9 % / 55.0 %** — the cost, stated |
-| BFS vs `networkx` (same 1,759 nodes) | 11.8× slower (12.038 ms vs 1.023 ms) |
-| Citation graph | 3,890 cases, 3,077 edges, 17 classes, 1,526 isolated |
-| Build | 193.00 s (K-Means 93.74 s) |
-| Tests | 232 passing |
-| Hash distribution | 21,912 final-table collisions vs 20,917 predicted (1.048) |
+See [the concise current report](report/current_results.md) for measurements
+from the supplied datasets. The long-form [historical report](report/report.md)
+is retained for its earlier corpus build and should not be used as current
+benchmark evidence.
 
 ---
 
@@ -200,13 +221,10 @@ Full detail in `report/report_sections/section_7.md`; every number is in
 * **Lexical only.** No embeddings: `goaltender` does not match `goalie` unless
   the light stemmer maps it. The light Porter stemmer covers steps 1a/1b and a
   trimmed step 4, not the full algorithm.
-* **Pruning loses recall.** 29.6–55.0 % of the baseline's top-10 is recovered
-  for a 1.23–1.48× speedup. No probe setting is both fast and recall-safe.
-* **Weak clusters.** Purity 0.3141 at k=20; K-Means stopped at `max_iter`, not
-  at tolerance.
-* **Local citation slice.** 22,381 citation records point outside the corpus and
-  are dropped; 39 % of cases are isolated.
-* **Slow build.** 193.00 s; amortised by the pickle cache, not by the code.
+* **Pruning trades recall for speed.** Consult the current benchmark report
+  before using the ML-pruned search path.
+* **Local citation slice.** References to cases outside the supplied corpus
+  cannot be followed in its citation graph.
 * **Single-user web server.** Loopback-only, `Host`-checked, static whitelist,
   no authentication or concurrency control.
 * **Verified on Windows 11 / CPython 3.10 only.** The code is platform-neutral;

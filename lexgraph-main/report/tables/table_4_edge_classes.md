@@ -2,7 +2,8 @@
 
 | edge class | count |
 |---|---|
-| cited | 2224 |
+| unclassified | 1468 |
+| cited | 756 |
 | referred to | 331 |
 | followed | 168 |
 | considered | 114 |

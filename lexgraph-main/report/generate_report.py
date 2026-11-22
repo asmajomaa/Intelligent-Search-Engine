@@ -1,4 +1,4 @@
-"""Generate the API tables used by report section 4 and ``docs/complexity.md``.
+"""Generate the API table used by report section 4.
 
 The table is *derived from the code*, not typed by hand: every public function
 is discovered with :mod:`ast`, its signature is reconstructed from the source,
@@ -6,10 +6,7 @@ and the ``Args`` / ``Returns`` / ``Complexity`` sections of its docstring are
 parsed into table columns.  A function whose docstring lacks a complexity line
 is reported loudly, so the table cannot silently drift from the code.
 
-Writes:
-
-* ``report/tables/table_7_public_api.md`` -- the full per-module table.
-* ``docs/complexity.md``                   -- prose + the same table, grouped.
+Writes ``report/tables/table_7_public_api.md`` -- the full per-module table.
 
 Usage::
 
@@ -26,7 +23,6 @@ from typing import Dict, List, Optional, Tuple
 from config import REPORT_DIR
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DOCS_DIR = os.path.join(ROOT, "docs")
 TABLES_DIR = os.path.join(str(REPORT_DIR), "tables")
 
 #: Modules that form the graded core, in dependency order.  ``web/`` and
@@ -291,12 +287,7 @@ def main() -> int:
     table_path = os.path.join(TABLES_DIR, "table_7_public_api.md")
     with open(table_path, "w", encoding="utf-8") as handle:
         handle.write(markdown)
-    os.makedirs(DOCS_DIR, exist_ok=True)
-    doc_path = os.path.join(DOCS_DIR, "complexity_api_table.md")
-    with open(doc_path, "w", encoding="utf-8") as handle:
-        handle.write(markdown)
     print(f"[report] wrote {table_path}")
-    print(f"[report] wrote {doc_path}")
     if missing:
         print(f"[report] {len(missing)} function(s) without a documented complexity:")
         for entry in missing:

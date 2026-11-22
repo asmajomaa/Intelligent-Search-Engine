@@ -144,23 +144,63 @@ DEFAULT_PROBE_CLUSTERS: int = 2
 #: Default BFS depth for the relational path.
 DEFAULT_BFS_DEPTH: int = 2
 
-#: Words whose presence routes a query to the citation graph.
-RELATIONAL_KEYWORDS: tuple[str, ...] = (
+#: Words that signal a citation question on their own.
+CITATION_KEYWORDS: tuple[str, ...] = (
     "cite",
     "cites",
     "cited",
     "citing",
     "citation",
     "citations",
+    "precedent",
+    "precedents",
+)
+
+#: Ordinary English words that only mean "citation graph" next to a legal
+#: signal: a legal context word below, a case id or a neutral citation.
+#: Without one, "reference manual for x windows" is a newsgroup query.
+WEAK_RELATIONAL_KEYWORDS: tuple[str, ...] = (
     "reference",
     "references",
     "referenced",
     "followed",
     "applied",
     "distinguished",
-    "precedent",
-    "precedents",
 )
+
+#: Every word that can select the relational path (given the gating above).
+RELATIONAL_KEYWORDS: tuple[str, ...] = CITATION_KEYWORDS + WEAK_RELATIONAL_KEYWORDS
+
+#: Words that turn a weak relational keyword into a legal question.
+LEGAL_CONTEXT_WORDS: tuple[str, ...] = (
+    "case",
+    "cases",
+    "court",
+    "courts",
+    "tribunal",
+    "judge",
+    "judges",
+    "judgment",
+    "judgments",
+    "judgement",
+    "judgements",
+    "ruling",
+    "rulings",
+    "appeal",
+    "appeals",
+    "authority",
+    "authorities",
+    "legal",
+    "statute",
+    "statutes",
+)
+
+#: A case id as it appears in the corpus file names (``06_1`` .. ``07_1318``;
+#: one to four digits after the underscore), matched on the lower-cased query.
+CASE_ID_PATTERN: str = r"(?<![0-9a-z_])\d{2}_\d{1,4}(?![0-9a-z_])"
+
+#: A neutral citation such as ``[2006] FCA 584``, matched on the lower-cased query.
+CASE_CITATION_PATTERN: str = r"\[\s*\d{4}\s*\]\s*[a-z][a-z0-9]*\s*\d+"
 
 # ---------------------------------------------------------------------------
 # Evaluation / benchmarks
@@ -175,3 +215,7 @@ DEFAULT_TOP_K: int = 10
 #: Repetitions per measurement point.  Five runs give a usable standard
 #: deviation without making a full benchmark suite unbearable in pure Python.
 BENCH_REPEATS: int = 5
+
+#: Seed for the benchmark shuffle and stratified samples, so every run slices the
+#: corpus identically (the loader emits posts sorted by newsgroup).
+BENCH_SEED: int = 42

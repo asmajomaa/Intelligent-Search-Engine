@@ -360,11 +360,14 @@ visible.
 seed). The log names which, because a reader must be able to tell whether the
 seed was chosen or inferred.
 
-### 10.4 `direction="both"` by default
+### 10.4 The traversal direction follows the wording
 
-`06_584` has in-degree 99 and out-degree 0; a forward-only traversal returns the
-seed and nothing else. Both directions with BFS deduplication gives each case
-once at its minimum hop distance.
+`06_584` has in-degree 99 and out-degree 0, so "which cases cite 06_584" must
+follow *incoming* edges and "cases cited by 06_584" *outgoing* ones. The agent
+reads the verb and where the case id sits relative to it (`citation_direction`);
+an ambiguous relational word ("references", "followed") still follows both
+directions. The earlier always-both rule returned cases that were cited *by* the
+seed for a "which cases cite" question: 20.5% precision over every connected case.
 
 ### 10.5 The comparison baseline is excluded from `total_ms`
 
@@ -409,18 +412,38 @@ unreadable-artifact bug. Every token is declared on bare `:root` first.
 
 ## 12. Benchmarks and tests
 
-### 12.1 Nested corpora for the scalability curve
+### 12.1 Shuffled nested corpora, and a pre-tokenised scan
 
-The newsgroups loader sorts by `(category, filename)`, so the 1,000-document
-corpus is a strict prefix of the 10,000-document one. The growth is a genuine
-corpus-size change, not a different random sample.
+The loader sorts by `(category, filename)`, so raw prefixes are one or two
+newsgroups (the first 1,000 posts were 99.5% `alt.atheism`). The scalability
+benchmark therefore shuffles once with `BENCH_SEED = 42` and takes nested
+prefixes of that order, so growth is a pure size change over a mixed sample.
 
-### 12.2 `n_init = 10` for sklearn
+The comparator is a linear scan over documents that were tokenised once,
+outside the timed region. The earlier scan re-tokenised every document per
+query and reported ~4,000x; that charged the scan for index-build work. The
+honest figure is 15.2x at 19,202 posts (3.8x at 1,000), the indexed and scanned
+top-10 agree on every checked query, and the gap widens with N as expected from
+O(postings) against O(N).
 
-`n_init = 1` stopped sklearn after 3 iterations at a worse local optimum and
-made my implementation look better on NMI — a comparison error in my favour.
-The committed run gives sklearn its default and reports that it wins on inertia
-(3,780.1 vs 3,789.9) and NMI (0.3539 vs 0.3458), while mine is 1.18× faster.
+### 12.2 K-Means comparison: same input, single run vs single run
+
+Both implementations get the same stratified 4,000-post sample (largest
+remainder across 20 categories) as the same sparse CSR matrix, k = 20,
+k-means++, `max_iter = 60`. The headline row is `n_init = 1` for sklearn,
+matching one custom run. `n_init = 10` is kept as a labelled reference row
+since ten restarts are not like-for-like. Timings of single fits include
+library warm-up (the `n_init = 10` run was faster in the committed run), so
+only the order of magnitude is meaningful: the pure-Python fit is several times
+slower, with comparable inertia and NMI.
+
+### 12.2a ML path falls back on an empty query vector
+
+If no query term is in the TF-IDF vocabulary the vector is all zeros, every
+centroid ties, and pruning would pick clusters arbitrarily. The agent scores
+the whole corpus with baseline BM25 instead and reports `path = "baseline"`;
+the benchmark counts such queries (6 of 100) so the recall figures are not
+silently diluted or inflated.
 
 ### 12.3 Memory measured with a floor
 
@@ -434,4 +457,4 @@ The hash table is compared with `dict` under random insert/delete sequences;
 `TopKHeap` with a full sort for every `k` in `{1, 3, 10, 500, 1000}`; BM25 with
 `rank_bm25` at the same tokenisation; BFS on cycles, disconnected graphs, depth
 limits and both directions; K-Means on synthetic blobs; and the architecture
-rule by AST parsing. 232 tests, all passing.
+rule by AST parsing. 284 tests, all passing.

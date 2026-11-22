@@ -46,6 +46,57 @@ STOP_WORDS: tuple[str, ...] = (
     "yourself", "yourselves", "t", "s",
 )
 
+#: Stop words written the way they appear in running text.  The tokenizer drops
+#: apostrophes ("don't" -> "dont"), so these go through the same normalisation
+#: before they join the stop table.  Without that the list held ``don`` and
+#: ``t`` while the text produced ``dont``, which became the third most frequent
+#: vocabulary term.  Forms that collide with an ordinary word once the
+#: apostrophe is gone (``we'll`` -> ``well``, ``I'll`` -> ``ill``, ``we'd`` ->
+#: ``wed``, ``she'd`` -> ``shed``, ``let's`` -> ``lets``) are left out on purpose.
+CONTRACTION_STOP_WORDS: tuple[str, ...] = (
+    "ain't", "aren't", "can't", "couldn't", "didn't", "doesn't", "don't", "hadn't",
+    "hasn't", "haven't", "he'd", "he's", "here's", "i'm", "i've", "isn't", "it'd",
+    "it'll", "it's", "mustn't", "needn't", "shan't", "she's", "shouldn't", "that'll",
+    "that's", "there's", "they'd", "they'll", "they're", "they've", "wasn't", "we're",
+    "we've", "weren't", "what's", "where's", "who's", "won't", "wouldn't", "you'd",
+    "you'll", "you're", "you've",
+)
+
+
+def _normalise_stop_word(word: str) -> str:
+    """Apply the tokenizer's own character rule to a stop word.
+
+    Args:
+        word: A stop word, possibly containing apostrophes.
+
+    Returns:
+        The word lower-cased with everything but ASCII letters and digits
+        removed -- exactly what :func:`tokenize` would emit for it.
+
+    Complexity:
+        Time O(len(word)); space O(len(word)).
+    """
+    return "".join(char.lower() for char in word if char.isascii() and char.isalnum())
+
+
+def _build_stop_table() -> Tuple[str, ...]:
+    """Merge the plain and the contraction stop words into one sorted table.
+
+    Returns:
+        Distinct normalised stop words in ascending order.
+
+    Complexity:
+        Time O(S log S) for S stop words; space O(S).
+    """
+    merged = sorted(
+        STOP_WORDS + tuple(_normalise_stop_word(word) for word in CONTRACTION_STOP_WORDS)
+    )
+    table: List[str] = []
+    for word in merged:
+        if not table or table[-1] != word:
+            table.append(word)
+    return tuple(table)
+
 #: Stop words in sorted order, giving O(log 150) membership with no lookup
 #: table at all.  The brief forbids using a built-in ``dict``/``set`` as the
 #: index, and it also permits plain lists and tuples; a sorted tuple is the
@@ -55,7 +106,7 @@ STOP_WORDS: tuple[str, ...] = (
 #: table pays a Python method call plus a polynomial hash per token while this
 #: pays one C-level ``bisect_left``.  The tokenizer is the hottest loop in the
 #: build, so the cheaper compliant option is the correct one.
-_STOP_SORTED: Tuple[str, ...] = tuple(sorted(STOP_WORDS))
+_STOP_SORTED: Tuple[str, ...] = _build_stop_table()
 
 
 def is_stop_word(token: str) -> bool:
@@ -99,11 +150,12 @@ _DERIVATIONAL: tuple[tuple[str, str, int], ...] = (
 _KEEP_AS_IS: tuple[str, ...] = (
     "news", "series", "species", "physics", "mathematics", "statistics",
     "politics", "ethics", "always", "perhaps", "towards", "across",
+    "bias", "alias", "atlas", "canvas", "texas", "christmas", "chaos", "kudos",
 )
 
 #: Suffixes that must never be stripped as a bare plural, because the
 #: remainder would be a different word ("class" -> "clas").
-_NO_STRIP: tuple[str, ...] = ("ss", "us", "is", "ous", "as", "os")
+_NO_STRIP: tuple[str, ...] = ("ss", "us", "is")
 
 
 def _measure(stem: str) -> int:
@@ -338,12 +390,10 @@ def _step1a(word: str) -> str:
         return word[:-3] + "y"
     if word.endswith("ies") and len(word) > 4:
         return word[:-3] + "y"
-    if word.endswith("ss") or word.endswith("us") or word.endswith("is"):
+    if word.endswith(_NO_STRIP):
         return word
     if word.endswith("s") and len(word) > 3:
         stem = word[:-1]
-        if any(suffix in word for suffix in _NO_STRIP):
-            return word
         if any(char in "aeiou" for char in stem):
             return stem
     return word
@@ -522,6 +572,7 @@ def term_frequencies(tokens: List[str]) -> "List[tuple[str, int]]":
 
 __all__ = [
     "STOP_WORDS",
+    "CONTRACTION_STOP_WORDS",
     "is_stop_word",
     "Tokenizer",
     "tokenize",

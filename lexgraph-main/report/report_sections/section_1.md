@@ -56,11 +56,10 @@ that produced them are printed beside the tables, and
 | 20 Newsgroups | `data/raw/20news-bydate-train` + `-test` (18,846 files: 11,314 + 7,532; `bydate` layout) | **18,719** after dropping posts whose cleaned body is under 20 characters | 20 newsgroup names, used **only** to score the clustering (purity / NMI / ARI) |
 | Legal Case Reports | `data/raw/corpus` (3,890 XML files, one case per file) | **3,890** | 17 citation classes found in the catchphrase markup, used as typed edge labels |
 
-The README repeats this mapping, because the brief asks for it explicitly:
- *all retrieval and clustering numbers in this report use the real corpora, not
- the synthetic fallbacks.* The synthetic generators (`data/synthetic.py`) exist
-so the project still runs on a machine without the datasets, and the loaders
-print which source they used; no result in this report was produced from them.
+ All retrieval and clustering measurements in this archived report use the
+ real corpora. The small synthetic generators now live under
+ `tests/synthetic_data.py` and are used only to keep unit tests fast; the
+ research-engine loaders fail clearly if either real corpus is missing.
 
 ## 1.3 What the deliverable does
 
@@ -78,4 +77,4 @@ pytest                                      # the full suite
 The build takes **193.00 s** end to end on the machine used for every
 measurement (Windows 11, CPython 3.10), of which K-Means is 93.74 s, the legal
 index 48.54 s and corpus loading 16.13 s. The full build transcript is in
-`report/tables/transcript_build.txt` and is reproduced in section 7.
+section 7.

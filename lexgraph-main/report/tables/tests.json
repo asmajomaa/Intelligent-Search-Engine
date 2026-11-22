@@ -1,19 +1,34 @@
 {
-  "passed": 232,
+  "passed": 284,
   "failed": 0,
   "skipped": 0,
-  "total": 232,
-  "duration_s": 3.63,
-  "collected_at": "2026-10-28 18:18:27",
+  "total": 284,
+  "duration_s": 2.28,
+  "collected_at": "2026-11-22 18:41:04",
   "exit_code": 0,
   "modules": {
     "test_agent": {
-      "passed": 23,
+      "passed": 37,
+      "failed": 0,
+      "skipped": 0
+    },
+    "test_bench_helpers": {
+      "passed": 3,
       "failed": 0,
       "skipped": 0
     },
     "test_bm25": {
       "passed": 15,
+      "failed": 0,
+      "skipped": 0
+    },
+    "test_check_numbers": {
+      "passed": 9,
+      "failed": 0,
+      "skipped": 0
+    },
+    "test_data_loaders": {
+      "passed": 8,
       "failed": 0,
       "skipped": 0
     },
@@ -48,12 +63,12 @@
       "skipped": 0
     },
     "test_style": {
-      "passed": 44,
+      "passed": 47,
       "failed": 0,
       "skipped": 0
     },
     "test_tokenizer": {
-      "passed": 27,
+      "passed": 42,
       "failed": 0,
       "skipped": 0
     }
@@ -163,6 +178,12 @@
     },
     {
       "file": "tests/test_agent.py",
+      "name": "test_relational_answer_distinguishes_reached_cases_from_returned_limit",
+      "status": "PASSED",
+      "module": "test_agent"
+    },
+    {
+      "file": "tests/test_agent.py",
       "name": "test_relational_falls_back_to_bm25_top1",
       "status": "PASSED",
       "module": "test_agent"
@@ -196,6 +217,102 @@
       "name": "test_depth_limited_bfs_returns_seed_only",
       "status": "PASSED",
       "module": "test_agent"
+    },
+    {
+      "file": "tests/test_agent.py",
+      "name": "test_cites_and_cited_by_follow_opposite_edges",
+      "status": "PASSED",
+      "module": "test_agent"
+    },
+    {
+      "file": "tests/test_agent.py",
+      "name": "test_case_before_the_verb_reads_as_outgoing",
+      "status": "PASSED",
+      "module": "test_agent"
+    },
+    {
+      "file": "tests/test_agent.py",
+      "name": "test_unknown_case_reports_an_error_instead_of_a_fallback_case[which cases cite 99_9999]",
+      "status": "PASSED",
+      "module": "test_agent"
+    },
+    {
+      "file": "tests/test_agent.py",
+      "name": "test_unknown_case_reports_an_error_instead_of_a_fallback_case[which cases cite [2006] FCA 99999]",
+      "status": "PASSED",
+      "module": "test_agent"
+    },
+    {
+      "file": "tests/test_agent.py",
+      "name": "test_successful_run_has_no_error",
+      "status": "PASSED",
+      "module": "test_agent"
+    },
+    {
+      "file": "tests/test_agent.py",
+      "name": "test_generic_words_without_legal_context_stay_on_the_newsgroups_path[reference manual for x windows]",
+      "status": "PASSED",
+      "module": "test_agent"
+    },
+    {
+      "file": "tests/test_agent.py",
+      "name": "test_generic_words_without_legal_context_stay_on_the_newsgroups_path[applied mathematics graduate programs]",
+      "status": "PASSED",
+      "module": "test_agent"
+    },
+    {
+      "file": "tests/test_agent.py",
+      "name": "test_generic_words_without_legal_context_stay_on_the_newsgroups_path[what followed the big bang]",
+      "status": "PASSED",
+      "module": "test_agent"
+    },
+    {
+      "file": "tests/test_agent.py",
+      "name": "test_generic_words_with_legal_context_reach_the_graph[references to 06_584]",
+      "status": "PASSED",
+      "module": "test_agent"
+    },
+    {
+      "file": "tests/test_agent.py",
+      "name": "test_generic_words_with_legal_context_reach_the_graph[was it followed by the appeal court]",
+      "status": "PASSED",
+      "module": "test_agent"
+    },
+    {
+      "file": "tests/test_agent.py",
+      "name": "test_generic_words_with_legal_context_reach_the_graph[applied in [2006] FCA 1]",
+      "status": "PASSED",
+      "module": "test_agent"
+    },
+    {
+      "file": "tests/test_agent.py",
+      "name": "test_ml_path_falls_back_when_query_has_no_ml_vocabulary_term",
+      "status": "PASSED",
+      "module": "test_agent"
+    },
+    {
+      "file": "tests/test_agent.py",
+      "name": "test_ml_path_with_vocabulary_term_still_prunes",
+      "status": "PASSED",
+      "module": "test_agent"
+    },
+    {
+      "file": "tests/test_bench_helpers.py",
+      "name": "test_shuffle_is_reproducible_renumbered_and_leaves_input_alone",
+      "status": "PASSED",
+      "module": "test_bench_helpers"
+    },
+    {
+      "file": "tests/test_bench_helpers.py",
+      "name": "test_stratified_sample_covers_every_label",
+      "status": "PASSED",
+      "module": "test_bench_helpers"
+    },
+    {
+      "file": "tests/test_bench_helpers.py",
+      "name": "test_stratified_sample_keeps_a_rare_label",
+      "status": "PASSED",
+      "module": "test_bench_helpers"
     },
     {
       "file": "tests/test_bm25.py",
@@ -286,6 +403,108 @@
       "name": "test_stats_reporting_after_search",
       "status": "PASSED",
       "module": "test_bm25"
+    },
+    {
+      "file": "tests/test_check_numbers.py",
+      "name": "test_exact_counts_accept_only_the_exact_value[3,077-3077.0]",
+      "status": "PASSED",
+      "module": "test_check_numbers"
+    },
+    {
+      "file": "tests/test_check_numbers.py",
+      "name": "test_exact_counts_accept_only_the_exact_value[19,202-19202.0]",
+      "status": "PASSED",
+      "module": "test_check_numbers"
+    },
+    {
+      "file": "tests/test_check_numbers.py",
+      "name": "test_exact_counts_accept_only_the_exact_value[268-268.0]",
+      "status": "PASSED",
+      "module": "test_check_numbers"
+    },
+    {
+      "file": "tests/test_check_numbers.py",
+      "name": "test_exact_counts_reject_any_difference_or_decimal_point[3,078-3077.0]",
+      "status": "PASSED",
+      "module": "test_check_numbers"
+    },
+    {
+      "file": "tests/test_check_numbers.py",
+      "name": "test_exact_counts_reject_any_difference_or_decimal_point[3,076-3077.0]",
+      "status": "PASSED",
+      "module": "test_check_numbers"
+    },
+    {
+      "file": "tests/test_check_numbers.py",
+      "name": "test_exact_counts_reject_any_difference_or_decimal_point[19,859-19202.0]",
+      "status": "PASSED",
+      "module": "test_check_numbers"
+    },
+    {
+      "file": "tests/test_check_numbers.py",
+      "name": "test_exact_counts_reject_any_difference_or_decimal_point[3077.0-3077.0]",
+      "status": "PASSED",
+      "module": "test_check_numbers"
+    },
+    {
+      "file": "tests/test_check_numbers.py",
+      "name": "test_float_accepts_rounding_of_printed_digits",
+      "status": "PASSED",
+      "module": "test_check_numbers"
+    },
+    {
+      "file": "tests/test_check_numbers.py",
+      "name": "test_float_rejects_a_different_value",
+      "status": "PASSED",
+      "module": "test_check_numbers"
+    },
+    {
+      "file": "tests/test_data_loaders.py",
+      "name": "test_newsgroups_loader_fails_when_real_dataset_is_missing",
+      "status": "PASSED",
+      "module": "test_data_loaders"
+    },
+    {
+      "file": "tests/test_data_loaders.py",
+      "name": "test_legal_loader_fails_when_real_dataset_is_missing",
+      "status": "PASSED",
+      "module": "test_data_loaders"
+    },
+    {
+      "file": "tests/test_data_loaders.py",
+      "name": "test_newsgroups_generic_archive_has_accurate_source_label",
+      "status": "PASSED",
+      "module": "test_data_loaders"
+    },
+    {
+      "file": "tests/test_data_loaders.py",
+      "name": "test_edges_without_a_class_are_labelled_unclassified",
+      "status": "PASSED",
+      "module": "test_data_loaders"
+    },
+    {
+      "file": "tests/test_data_loaders.py",
+      "name": "test_cross_posted_duplicates_keep_the_first_and_warn_on_label_conflict",
+      "status": "PASSED",
+      "module": "test_data_loaders"
+    },
+    {
+      "file": "tests/test_data_loaders.py",
+      "name": "test_same_label_duplicates_are_dropped_without_a_warning",
+      "status": "PASSED",
+      "module": "test_data_loaders"
+    },
+    {
+      "file": "tests/test_data_loaders.py",
+      "name": "test_subject_is_indexed_but_not_shown_in_the_snippet",
+      "status": "PASSED",
+      "module": "test_data_loaders"
+    },
+    {
+      "file": "tests/test_data_loaders.py",
+      "name": "test_a_post_is_found_by_its_own_subject",
+      "status": "PASSED",
+      "module": "test_data_loaders"
     },
     {
       "file": "tests/test_graph.py",
@@ -1135,12 +1354,6 @@
     },
     {
       "file": "tests/test_style.py",
-      "name": "test_lines_are_within_the_declared_limit[synthetic.py]",
-      "status": "PASSED",
-      "module": "test_style"
-    },
-    {
-      "file": "tests/test_style.py",
       "name": "test_lines_are_within_the_declared_limit[__init__.py4]",
       "status": "PASSED",
       "module": "test_style"
@@ -1225,13 +1438,37 @@
     },
     {
       "file": "tests/test_style.py",
+      "name": "test_lines_are_within_the_declared_limit[synthetic_data.py]",
+      "status": "PASSED",
+      "module": "test_style"
+    },
+    {
+      "file": "tests/test_style.py",
       "name": "test_lines_are_within_the_declared_limit[test_agent.py]",
       "status": "PASSED",
       "module": "test_style"
     },
     {
       "file": "tests/test_style.py",
+      "name": "test_lines_are_within_the_declared_limit[test_bench_helpers.py]",
+      "status": "PASSED",
+      "module": "test_style"
+    },
+    {
+      "file": "tests/test_style.py",
       "name": "test_lines_are_within_the_declared_limit[test_bm25.py]",
+      "status": "PASSED",
+      "module": "test_style"
+    },
+    {
+      "file": "tests/test_style.py",
+      "name": "test_lines_are_within_the_declared_limit[test_check_numbers.py]",
+      "status": "PASSED",
+      "module": "test_style"
+    },
+    {
+      "file": "tests/test_style.py",
+      "name": "test_lines_are_within_the_declared_limit[test_data_loaders.py]",
       "status": "PASSED",
       "module": "test_style"
     },
@@ -1417,6 +1654,72 @@
     },
     {
       "file": "tests/test_tokenizer.py",
+      "name": "test_stemmer[cases-case]",
+      "status": "PASSED",
+      "module": "test_tokenizer"
+    },
+    {
+      "file": "tests/test_tokenizer.py",
+      "name": "test_stemmer[users-user]",
+      "status": "PASSED",
+      "module": "test_tokenizer"
+    },
+    {
+      "file": "tests/test_tokenizer.py",
+      "name": "test_stemmer[houses-house]",
+      "status": "PASSED",
+      "module": "test_tokenizer"
+    },
+    {
+      "file": "tests/test_tokenizer.py",
+      "name": "test_stemmer[databases-database]",
+      "status": "PASSED",
+      "module": "test_tokenizer"
+    },
+    {
+      "file": "tests/test_tokenizer.py",
+      "name": "test_stemmer[assets-asset]",
+      "status": "PASSED",
+      "module": "test_tokenizer"
+    },
+    {
+      "file": "tests/test_tokenizer.py",
+      "name": "test_stemmer[ideas-idea]",
+      "status": "PASSED",
+      "module": "test_tokenizer"
+    },
+    {
+      "file": "tests/test_tokenizer.py",
+      "name": "test_stemmer[photos-photo]",
+      "status": "PASSED",
+      "module": "test_tokenizer"
+    },
+    {
+      "file": "tests/test_tokenizer.py",
+      "name": "test_stemmer[bias-bias]",
+      "status": "PASSED",
+      "module": "test_tokenizer"
+    },
+    {
+      "file": "tests/test_tokenizer.py",
+      "name": "test_stemmer[analysis-analysis]",
+      "status": "PASSED",
+      "module": "test_tokenizer"
+    },
+    {
+      "file": "tests/test_tokenizer.py",
+      "name": "test_stemmer[class-class]",
+      "status": "PASSED",
+      "module": "test_tokenizer"
+    },
+    {
+      "file": "tests/test_tokenizer.py",
+      "name": "test_stemmer[jesus-jesus]",
+      "status": "PASSED",
+      "module": "test_tokenizer"
+    },
+    {
+      "file": "tests/test_tokenizer.py",
       "name": "test_stemmer_leaves_short_words_alone",
       "status": "PASSED",
       "module": "test_tokenizer"
@@ -1450,7 +1753,31 @@
       "name": "test_stop_word_table_has_no_duplicates",
       "status": "PASSED",
       "module": "test_tokenizer"
+    },
+    {
+      "file": "tests/test_tokenizer.py",
+      "name": "test_contractions_are_filtered_after_apostrophe_removal",
+      "status": "PASSED",
+      "module": "test_tokenizer"
+    },
+    {
+      "file": "tests/test_tokenizer.py",
+      "name": "test_every_listed_contraction_matches_what_the_text_pipeline_produces",
+      "status": "PASSED",
+      "module": "test_tokenizer"
+    },
+    {
+      "file": "tests/test_tokenizer.py",
+      "name": "test_ordinary_words_that_resemble_contractions_survive",
+      "status": "PASSED",
+      "module": "test_tokenizer"
+    },
+    {
+      "file": "tests/test_tokenizer.py",
+      "name": "test_stop_table_is_sorted_and_free_of_duplicates",
+      "status": "PASSED",
+      "module": "test_tokenizer"
     }
   ],
-  "tail": "tests/test_tokenizer.py::test_stop_word_table_has_no_duplicates PASSED   [100%]\n\n============================= 232 passed in 2.03s ============================="
+  "tail": "tests/test_tokenizer.py::test_stop_table_is_sorted_and_free_of_duplicates PASSED [100%]\n\n============================= 284 passed in 1.54s ============================="
 }

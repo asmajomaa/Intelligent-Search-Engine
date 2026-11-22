@@ -88,6 +88,7 @@ KNOWN_CLASSES: Tuple[str, ...] = (
     "compared",
     "referred",
     "doubted",
+    "unclassified",
 )
 
 
@@ -283,7 +284,7 @@ class LegalCorpus:
         name_by_id: ``doc_id -> case name``.
         key_by_id: ``doc_id -> neutral citation key``.
         aliases: ``alias -> doc_id`` for query-time case resolution.
-        source: ``"legal-case-reports"`` or ``"synthetic"``.
+        source: ``"legal-case-reports"``.
         class_counts: ``class -> edge count`` before id resolution.
         citation_records: Total ``<citation>`` records read.
         unresolved: Records whose cited case is outside the local slice.
@@ -421,24 +422,19 @@ class LegalCorpus:
 def load_legal_cases(
     root: Optional[str] = None,
     limit: Optional[int] = None,
-    allow_synthetic: bool = True,
 ) -> LegalCorpus:
-    """Load the Legal Case Reports corpus from disk (or synthesise a fallback).
+    """Load the Legal Case Reports corpus from disk.
 
     Args:
         root: Directory containing ``fulltext/``, ``citations_class/`` and
             ``citations_summ/``.  Defaults to ``LEXGRAPH_LEGAL`` then
             ``data/raw/legal-case-reports`` then ``data/raw/corpus``.
         limit: Keep at most this many cases (alphabetical by file name).
-        allow_synthetic: When the corpus is missing, generate a synthetic one
-            instead of raising.
-
     Returns:
         A :class:`LegalCorpus` with edges resolved to doc ids.
 
     Raises:
-        FileNotFoundError: If no corpus is found and ``allow_synthetic`` is
-            false.
+        FileNotFoundError: If no Legal Case Reports corpus is found.
 
     Complexity:
         Time O(total bytes of the three XML views); space O(kept text).
@@ -463,11 +459,11 @@ def load_legal_cases(
             break
 
     if not corpus_root:
-        if not allow_synthetic:
-            raise FileNotFoundError("Legal Case Reports corpus not found")
-        import data.synthetic as synthetic
-
-        return synthetic.generate_legal_corpus(seed=11)
+        searched = ", ".join(candidates)
+        raise FileNotFoundError(
+            "Legal Case Reports corpus not found. Expected fulltext/, "
+            f"citations_class/, and citations_summ/ directories. Searched: {searched}"
+        )
 
     fulltext_dir = os.path.join(corpus_root, "fulltext")
     class_dir = os.path.join(corpus_root, "citations_class")
@@ -526,7 +522,7 @@ def load_legal_cases(
             raw = _read(os.path.join(class_dir, filename))
             for tocase, cited_class in parse_citation_classes(raw):
                 records += 1
-                label = cited_class or "cited"
+                label = cited_class or "unclassified"
                 class_counts[label] = class_counts.get(label, 0) + 1
                 key = citation_key(tocase)
                 target_id = id_by_key.get(key) if key else None
@@ -555,9 +551,9 @@ def load_legal_cases(
                     continue
                 unique = f"{source_id}\x00{target_id}"
                 if unique not in edge_set:
-                    # ``citations_summ`` carries no treatment class; the neutral
-                    # default is the generic "cited" relation.
-                    edge_set[unique] = (source_id, target_id, "cited")
+                    # ``citations_summ`` carries no treatment class, so the edge
+                    # is "unclassified" rather than a label the data never gave.
+                    edge_set[unique] = (source_id, target_id, "unclassified")
 
     corpus.edges = list(edge_set.values())
     corpus.class_counts = class_counts

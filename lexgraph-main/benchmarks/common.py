@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import csv
 import os
+import random
 import statistics
 import time
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
-from config import BENCH_REPEATS, FIGURES_DIR, TABLES_DIR
+from data.documents import Document
+from config import BENCH_REPEATS, BENCH_SEED, FIGURES_DIR, TABLES_DIR
 
 
 def _ensure_dirs() -> None:
@@ -23,6 +25,80 @@ def _ensure_dirs() -> None:
     """
     os.makedirs(str(FIGURES_DIR), exist_ok=True)
     os.makedirs(str(TABLES_DIR), exist_ok=True)
+
+
+def shuffled_corpus(documents: Sequence[Document], seed: int = BENCH_SEED) -> List[Document]:
+    """Return the documents in a seeded random order.
+
+    The loader emits posts sorted by newsgroup, so a prefix of the raw order is
+    one or two groups.  Shuffling first makes every prefix a fair sample.
+
+    Args:
+        documents: Documents in loader order.
+        seed: Shuffle seed.
+
+    Returns:
+        New renumbered ``Document`` copies (``doc_id`` = position); the input is
+        untouched.
+
+    Complexity: Time O(N); space O(N).
+    """
+    order = list(documents)
+    random.Random(seed).shuffle(order)
+    # The index requires doc_id == position, so hand back renumbered copies.
+    return [
+        Document(
+            position, doc.external_id, doc.text, doc.title, doc.label, doc.source, doc.snippet
+        )
+        for position, doc in enumerate(order)
+    ]
+
+
+def stratified_sample(
+    labels: Sequence[str], size: int, seed: int = BENCH_SEED
+) -> List[int]:
+    """Pick ``size`` indices with every label represented in proportion.
+
+    Quotas use the largest-remainder method and each label keeps at least one
+    member while ``size`` allows, so no class is missing from a small sample.
+
+    Args:
+        labels: One label per item.
+        size: Sample size (clamped to ``len(labels)``).
+        seed: Seed for choosing members within a label.
+
+    Returns:
+        Sorted indices into ``labels``.
+
+    Complexity: Time O(N log N); space O(N).
+    """
+    total = len(labels)
+    size = min(size, total)
+    groups: Dict[str, List[int]] = {}
+    for index, label in enumerate(labels):
+        groups.setdefault(label, []).append(index)
+    names = sorted(groups)
+    exact = {name: size * len(groups[name]) / total for name in names}
+    quota = {name: max(1 if size >= len(names) else 0, int(exact[name])) for name in names}
+    by_remainder = sorted(names, key=lambda name: (-(exact[name] - int(exact[name])), name))
+    cursor = 0
+    while sum(quota.values()) < size:
+        name = by_remainder[cursor % len(names)]
+        if quota[name] < len(groups[name]):
+            quota[name] += 1
+        cursor += 1
+    by_size = sorted(names, key=lambda name: (-quota[name], name))
+    cursor = 0
+    while sum(quota.values()) > size:
+        name = by_size[cursor % len(names)]
+        if quota[name] > 1:
+            quota[name] -= 1
+        cursor += 1
+    rng = random.Random(seed)
+    chosen: List[int] = []
+    for name in names:
+        chosen.extend(rng.sample(groups[name], quota[name]))
+    return sorted(chosen)
 
 
 def time_call(function: Callable[[], object], repeats: int = BENCH_REPEATS) -> Tuple[float, float]:
@@ -221,4 +297,6 @@ __all__ = [
     "style_axes",
     "summarize",
     "PALETTE",
+    "shuffled_corpus",
+    "stratified_sample",
 ]

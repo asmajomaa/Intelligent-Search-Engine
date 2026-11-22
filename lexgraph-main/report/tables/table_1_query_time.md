@@ -1,9 +1,10 @@
-# Query time vs corpus size (mean of 5 fixed queries)
+# Query time vs corpus size (mean of 5 fixed queries; corpus shuffled with seed 42; scan over pre-tokenised documents)
 
-| corpus | custom (ms) | naive (ms) | speedup |
+| corpus | custom (ms) | scan (ms) | speedup |
 |---|---|---|---|
-| 1000 | 0.153 | 266.775 | 1740.4x |
-| 2000 | 0.206 | 469.320 | 2275.1x |
-| 5000 | 0.372 | 991.054 | 2661.2x |
-| 10000 | 0.755 | 2390.850 | 3168.1x |
-| 18719 | 1.446 | 4648.113 | 3215.1x |
+| 1000 | 0.091 | 0.342 | 3.8x |
+| 2000 | 0.156 | 0.705 | 4.5x |
+| 5000 | 0.326 | 2.961 | 9.1x |
+| 10000 | 0.565 | 7.021 | 12.4x |
+| 15000 | 0.841 | 11.268 | 13.4x |
+| 19202 | 1.078 | 16.433 | 15.2x |

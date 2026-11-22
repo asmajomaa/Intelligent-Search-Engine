@@ -1,23 +1,25 @@
-"""Check the report's quoted numbers against the committed benchmark outputs.
+"""Check current report measurements against the latest benchmark outputs.
 
-This is an *auditor*, not a rewriter. Rewriting thirty documents
-automatically is how prose gets mangled; the safer contract is: every claim
-that carries a number is registered here with the value the current run
-produced, and this script fails loudly when a document disagrees.
+This checks ``report/current_results.md``. The long-form ``report.md`` is a
+historical archive and is intentionally not checked against the latest run.
 
 Usage::
 
     python -m report.check_numbers          # report mismatches, exit 1
     python -m report.check_numbers --list   # show every registered claim
 
-Each entry is ``(file, exact text in the file, label, value from the run)``.
-The text is matched literally, so a claim that has been edited without updating
-its number shows up as a miss rather than silently passing.
+Each registered expression captures the numbers printed in the report and
+compares them with ``summary.json`` and ``tests.json``.  There are two kinds of
+number and they are held to different standards:
+
+* **counts** (posts, cases, edges, iterations, tests) must match *exactly*;
+* **measurements** (times, speedups, recall, NMI, inertia) may differ only by the
+  rounding of the digits that were printed -- half a unit in the last printed
+  place -- so ``0.1040`` cannot stand in for an ARI of ``0.0949``.
 """
 
 from __future__ import annotations
 
-import csv
 import json
 import os
 import re
@@ -26,6 +28,24 @@ from typing import Dict, List, Optional, Tuple
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TABLES = os.path.join(ROOT, "report", "tables")
+
+#: A number the report should print: ``(value, kind)`` with kind ``"int"`` or ``"float"``.
+Expected = Tuple[float, str]
+
+
+def load_json(name: str) -> Dict[str, object]:
+    """Read one JSON file from ``report/tables``.
+
+    Args:
+        name: File name, ``summary.json`` or ``tests.json``.
+
+    Returns:
+        The parsed mapping.
+
+    Complexity: Time O(size of file); space O(size of file).
+    """
+    with open(os.path.join(TABLES, name), "r", encoding="utf-8") as handle:
+        return json.load(handle)
 
 
 def load_summary() -> Dict[str, object]:
@@ -36,25 +56,7 @@ def load_summary() -> Dict[str, object]:
 
     Complexity: Time O(size of file); space O(size of file).
     """
-    path = os.path.join(TABLES, "summary.json")
-    with open(path, "r", encoding="utf-8") as handle:
-        return json.load(handle)
-
-
-def load_csv(name: str) -> List[Dict[str, str]]:
-    """Read one benchmark CSV.
-
-    Args:
-        name: File name inside ``report/tables``.
-
-    Returns:
-        Rows keyed by header.
-
-    Complexity: Time O(rows); space O(rows).
-    """
-    path = os.path.join(TABLES, name)
-    with open(path, "r", encoding="utf-8", newline="") as handle:
-        return list(csv.DictReader(handle))
+    return load_json("summary.json")
 
 
 def read(path: str) -> str:
@@ -72,68 +74,67 @@ def read(path: str) -> str:
         return handle.read()
 
 
-#: Registered claims: ``(file, regex, label, value provider)``.
-#: The regex must contain one capture group holding the number as printed.
+#: Registered claims: ``(file, regex, label)``. Each capture group is checked.
 CLAIMS: List[Tuple[str, str, str]] = [
-    ("report/report_sections/section_8.md",
-     r"\| insert 150,000 keys \| ([\d,\.]+) ms \|", "hash insert ms"),
-    ("report/report_sections/section_8.md",
-     r"\| insert 150,000 keys \|[^|]+\|[^|]+\| \*\*([\d\.]+)× slower\*\* \|",
-     "hash insert ratio"),
-    ("report/report_sections/section_8.md",
-     r"\| lookup 150,000 keys \| ([\d,\.]+) ms \|", "hash lookup ms"),
-    ("report/report_sections/section_8.md",
-     r"\| peak memory \| ([\d,]+) KiB \|", "hash peak KiB"),
-    ("report/report_sections/section_8.md",
-     r"\| time \| ([\d\.]+) ms \| ([\d\.]+) ms \|", "heap ms pair"),
-    ("report/report_sections/section_8.md",
-     r"\| \*\*custom BM25\*\* \| index built at engine build \| \*\*([\d\.]+) ms\*\* \|",
-     "bm25 custom ms"),
-    ("report/report_sections/section_7.md",
-     r"\| 18,719 \| ([\d\.]+) ± [\d\.]+ \|", "scalability custom ms at full corpus"),
-    ("report/report_sections/section_7.md",
-     r"\| 18,719 \|[^|]+ \| ([\d,\.]+) ± [\d\.]+ \|",
-     "scalability naive ms at full corpus"),
-    ("report/report_sections/section_7.md",
-     r"\| 1 \| [\d\.]+ \| [\d\.]+ \| \*\*([\d\.]+)×\*\* \|", "probe-1 speedup"),
-    ("report/report_sections/section_7.md",
-     r"\| 2 \| [\d\.]+ \| [\d\.]+ \| \*\*([\d\.]+)×\*\* \|", "probe-2 speedup"),
+    ("report/current_results.md", r"\| 20 Newsgroups \| `20news-single-split` \| ([\d,]+) posts", "news documents"),
+    ("report/current_results.md", r"\| Legal Case Reports \| `legal-case-reports` \| ([\d,]+) cases", "legal cases"),
+    ("report/current_results.md", r"\| Legal Case Reports[^|]+\|[^|]+\| [\d,]+ cases \| ([\d,]+) citation records; ([\d,]+) resolved graph edges", "legal edge counts"),
+    ("report/current_results.md", r"\| Indexed BM25 vs\. pre-tokenised scan[^|]+\| ([\d,\.]+) ms vs\. ([\d,\.]+) ms \(\*\*([\d,\.]+)×\*\*\)", "scalability"),
+    ("report/current_results.md", r"\| K-Means pruning, probe 1 \| ([\d\.]+)× speedup; \*\*([\d\.]+)% Recall@10", "probe 1"),
+    ("report/current_results.md", r"\| K-Means pruning, probe 2 \| ([\d\.]+)× speedup; \*\*([\d\.]+)% Recall@10", "probe 2"),
+    ("report/current_results.md", r"\| K-Means pruning, probe 3 \| ([\d\.]+)× speedup; \*\*([\d\.]+)% Recall@10", "probe 3"),
+    ("report/current_results.md", r"purity \*\*([\d\.]+)\*\*, NMI \*\*([\d\.]+)\*\*, and ARI \*\*([\d\.]+)\*\*", "kmeans metrics"),
+    ("report/current_results.md", r"K-Means ran ([\d,]+) iterations with inertia \*\*([\d,\.]+)\*\*", "kmeans build"),
+    ("report/current_results.md", r"\| Citation graph \| ([\d,]+) nodes; ([\d,]+) edges \|", "citation graph"),
+    ("report/current_results.md", r"The full test suite passed: \*\*([\d,]+) tests\*\*", "test count"),
 ]
 
 
-def expected() -> Dict[str, List[float]]:
+def expected() -> Dict[str, List[Expected]]:
     """Compute the values the registered claims should hold.
 
     Returns:
-        Label -> list of expected numbers in capture order.
+        Label -> list of ``(value, kind)`` in capture order.
 
     Complexity: Time O(1) beyond loading files; space O(claims).
     """
     summary = load_summary()
-    compare = summary["compare"]
-    hash_result = compare["hash"]
-    heap_result = compare["heap"]
-    bm25_result = compare["bm25"]
-    scalability = load_csv("table_1_query_time.csv")
-    pruning = load_csv("table_2_baseline_vs_ml.csv")
-    last = scalability[-1]
+    tests = load_json("tests.json")
+    graph = summary["graph"]
+    kmeans = summary["kmeans"]
+    metrics = kmeans["metrics"]
+    scalability = summary["scalability"]
+    query_time = summary["query_time"]["probe"]
+    last = len(scalability["sizes"]) - 1
+    custom_ms = float(scalability["custom_mean_ms"][last])
+    naive_ms = float(scalability["naive_mean_ms"][last])
+
+    def count(value: object) -> Expected:
+        return (float(value), "int")
+
+    def measure(value: object) -> Expected:
+        return (float(value), "float")
+
+    def probe(setting: str) -> List[Expected]:
+        entry = query_time[setting]
+        return [measure(entry["speedup"]), measure(float(entry["recall"]) * 100.0)]
 
     return {
-        "hash insert ms": [float(hash_result["insert_ms"])],
-        "hash insert ratio": [
-            float(hash_result["insert_ms"]) / max(1e-9, float(hash_result["dict_build_ms"]))
+        "news documents": [count(metrics["n"])],
+        "legal cases": [count(graph["nodes"])],
+        "legal edge counts": [count(graph["citation_records"]), count(graph["edges"])],
+        "scalability": [
+            measure(custom_ms),
+            measure(naive_ms),
+            measure(naive_ms / max(1e-9, custom_ms)),
         ],
-        "hash lookup ms": [float(hash_result["lookup_ms"])],
-        "hash peak KiB": [float(hash_result["peak_kib"])],
-        "heap ms pair": [
-            float(heap_result["custom_ms"]),
-            float(heap_result["heapq_ms"]),
-        ],
-        "bm25 custom ms": [float(bm25_result["custom_ms_per_query"])],
-        "scalability custom ms at full corpus": [float(last["custom_mean_ms"])],
-        "scalability naive ms at full corpus": [float(last["naive_mean_ms"])],
-        "probe-1 speedup": [float(pruning[0]["speedup"])],
-        "probe-2 speedup": [float(pruning[1]["speedup"])],
+        "probe 1": probe("1"),
+        "probe 2": probe("2"),
+        "probe 3": probe("3"),
+        "kmeans metrics": [measure(metrics["purity"]), measure(metrics["nmi"]), measure(metrics["ari"])],
+        "kmeans build": [count(kmeans["iterations"]), measure(kmeans["inertia"])],
+        "citation graph": [count(graph["nodes"]), count(graph["edges"])],
+        "test count": [count(tests["total"])],
     }
 
 
@@ -151,11 +152,31 @@ def _to_float(text: str) -> float:
     return float(text.replace(",", ""))
 
 
-def check(tolerance: float = 0.011) -> List[str]:
-    """Compare every registered claim with the run.
+def agrees(printed: str, want: float, kind: str) -> bool:
+    """Whether a printed number is an acceptable rendering of the measured value.
 
     Args:
-        tolerance: Allowed relative difference, covering print rounding.
+        printed: The number as the report prints it, for example ``"3,077"`` or
+            ``"0.0949"``.
+        want: The value from the benchmark output.
+        kind: ``"int"`` for a count, which must match exactly and carry no
+            decimal point, or ``"float"`` for a measurement.
+
+    Returns:
+        ``True`` for an exact count, or for a measurement within half a unit of
+        the last printed digit (the most that rounding can explain).
+
+    Complexity: Time O(len(printed)); space O(1).
+    """
+    got = _to_float(printed)
+    if kind == "int":
+        return "." not in printed and got == want
+    decimals = len(printed.split(".")[1]) if "." in printed else 0
+    return abs(got - want) <= 0.5 * 10 ** (-decimals) + 1e-9
+
+
+def check() -> List[str]:
+    """Compare every registered claim with the run.
 
     Returns:
         Human-readable mismatch descriptions.
@@ -168,19 +189,25 @@ def check(tolerance: float = 0.011) -> List[str]:
     for path, pattern, label in CLAIMS:
         if path not in cache:
             cache[path] = read(path)
-        text = cache[path]
-        match = re.search(pattern, text)
+        match = re.search(pattern, cache[path])
         if match is None:
             problems.append(f"{path}: claim {label!r} not found (pattern changed?)")
             continue
-        found = [_to_float(group) for group in match.groups()
-                 if group and re.fullmatch(r"[\d,\.]+", group)]
-        for got, want in zip(found, wanted[label]):
-            allowed = max(abs(want) * tolerance, 0.01)
-            if abs(got - want) > allowed:
+        printed = [group for group in match.groups() if group and re.fullmatch(r"[\d,\.]+", group)]
+        if len(printed) != len(wanted[label]):
+            problems.append(
+                f"{path}: claim {label!r} printed {len(printed)} numbers, "
+                f"expected {len(wanted[label])}"
+            )
+            continue
+        for text, (want, kind) in zip(printed, wanted[label]):
+            if not agrees(text, want, kind):
                 problems.append(
-                    f"{path}: {label} says {got} but the run produced {want:.4f}"
+                    f"{path}: {label} says {text} but the run produced {want:.6g} ({kind})"
                 )
+    tests = load_json("tests.json")
+    if int(tests.get("failed", 0)) != 0:
+        problems.append(f"tests.json records {tests['failed']} failed test(s)")
     return problems
 
 

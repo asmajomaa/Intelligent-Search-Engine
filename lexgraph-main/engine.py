@@ -49,8 +49,10 @@ from structures.graph import CitationGraph
 #: Cache file name inside :data:`config.CACHE_DIR`.
 CACHE_FILE = "engine.pkl"
 
-#: Bump when the on-disk schema changes.
-CACHE_VERSION = 2
+#: Bump when the on-disk schema, the persisted dataset source identifiers, or what
+#: the loaders put into a document change.  4: subjects indexed, duplicate posts
+#: dropped, contraction stop words.
+CACHE_VERSION = 4
 
 
 class Engine:
@@ -199,7 +201,7 @@ def _fingerprint(news_count: int, legal_count: int) -> Dict[str, object]:
         "k": KMEANS_K,
         "max_iter": KMEANS_MAX_ITER,
         "seed": KMEANS_SEED,
-        "tokenizer": "default-v1",
+        "tokenizer": "default-v2",
     }
 
 
@@ -314,6 +316,8 @@ def save_engine(engine: Engine, path: Optional[str] = None) -> str:
         "news_categories": engine.news.categories,
         "news_source": engine.news.source,
         "news_root": engine.news.root,
+        "news_duplicates": engine.news.duplicates_removed,
+        "news_duplicate_conflicts": engine.news.duplicate_label_conflicts,
         "legal_documents": [document.to_dict() for document in engine.legal.documents],
         "legal_edges": engine.legal.edges,
         "legal_names": engine.legal.name_by_id,
@@ -372,6 +376,8 @@ def load_engine(path: Optional[str] = None, verbose: bool = True) -> Engine:
         list(payload["news_categories"]),
         payload["news_source"],
         payload["news_root"],
+        int(payload.get("news_duplicates", 0)),
+        int(payload.get("news_duplicate_conflicts", 0)),
     )
     news_index = InvertedIndex.from_state(payload["news_index"])
     legal_index = InvertedIndex.from_state(payload["legal_index"])

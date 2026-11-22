@@ -70,6 +70,8 @@ def _print_result(result) -> None:  # type: ignore[no-untyped-def]
         if snippet:
             print(f"     {snippet[:140]}")
     print(f"{'-' * 78}")
+    if result.error:
+        print(f"ERROR   {result.error}")
     print(f"ANSWER  {result.answer}")
     print(f"{'=' * 78}")
 
@@ -93,6 +95,11 @@ def cmd_build(args: argparse.Namespace) -> int:
     path = save_engine(engine, args.cache)
     elapsed = time.perf_counter() - started
     print(f"[BUILD] written to {path} in {elapsed:.2f}s")
+    print(f"[BUILD] sources: news={engine.news.source} legal={engine.legal.source}")
+    print(
+        f"[BUILD] news duplicates dropped: {engine.news.duplicates_removed} "
+        f"({engine.news.duplicate_label_conflicts} groups spanned several newsgroups)"
+    )
     print(
         f"[BUILD] news: {engine.news_index.N} docs / {engine.news_index.vocabulary_size()} terms | "
         f"legal: {engine.legal_index.N} cases / {engine.graph.edge_count()} edges"

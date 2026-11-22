@@ -29,15 +29,14 @@ TITLE_PAGE = """# LEXGRAPH-RAG: A Hybrid Agentic Information Retrieval Engine
 | Subject | Sujet 6 — LEXGRAPH-RAG |
 | Datasets | 20 Newsgroups (Mitchell, 1997); Legal Case Reports (Galgani, 2010) |
 | Engine | pure Python; no `dict`-as-index, `heapq`, `networkx`, `scikit-learn` or `numpy` in the core |
-| Evidence | every number in this report was produced by running the committed code |
+| Status | archived detailed report; measurements predate the supplied dataset build |
 
-> **Data provenance.** All retrieval, clustering and graph results below were
-> produced from the **real** datasets (18,719 newsgroup posts; 3,890 legal
-> cases). The synthetic generators exist only so the project runs on a machine
-> without the corpora, and no reported result comes from them.
+> **Use `report/current_results.md` for current measurements.** This detailed
+> report preserves the previous analysis and its historical benchmark results.
+> Its 18,719-post newsgroups measurements do not describe the supplied archive.
 >
 > **Reproduction.** `python main.py --build`, then `python -m benchmarks.run_all`
-> regenerates every figure and table quoted here; `pytest` runs the 164 tests.
+> regenerates benchmark outputs; `pytest` runs the 284 tests.
 
 """
 
@@ -79,7 +78,10 @@ def assemble() -> str:
             parts.append(f"# {number}. (missing section file)\n\n")
             continue
         with open(path, "r", encoding="utf-8") as handle:
-            parts.append(handle.read().rstrip() + "\n\n---\n\n")
+            # Sections sit in report/report_sections/ but the assembled file sits
+            # in report/, so ``../figures/`` must become ``figures/``.
+            text = handle.read().replace("](../figures/", "](figures/")
+            parts.append(text.rstrip() + "\n\n---\n\n")
     return "".join(parts)
 
 

@@ -1,4 +1,4 @@
-"""Synthetic fallback corpora and graph fixtures.
+"""Small synthetic corpora used only as fast unit-test fixtures.
 
 The real datasets are present for this build, but a project that *only* runs
 when a 100 MB download succeeds is fragile.  These generators produce corpora

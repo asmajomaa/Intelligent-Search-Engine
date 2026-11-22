@@ -10,20 +10,27 @@ Documents are parsed for their ``From``/``Subject``/``Message-ID``/
 quoted replies (lines starting with ``>`` and ``...wrote:`` attributions) and
 signatures (everything after the ``-- `` sig delimiter).
 
-The folder name is the ground-truth label.
+The indexed text is the subject line followed by the cleaned body (the snippet
+shows the body only).  Posts whose cleaned body repeats an earlier post -- the
+same message cross-posted to several newsgroups -- are dropped, keeping the first
+in ``(category, filename)`` order; a duplicate group that spans more than one
+newsgroup is logged as a warning, because those posts carry conflicting labels.
 
-If no corpus is present on disk the loader falls back to
-:func:`data.synthetic.generate_newsgroups_corpus` so tests and demos still run;
-the returned :class:`NewsgroupsCorpus` records which source was used.
+The folder name is the ground-truth label. Missing datasets raise
+:class:`FileNotFoundError`; the research engine never substitutes demo data.
 """
 
 from __future__ import annotations
 
+import hashlib
+import logging
 import os
 from typing import Dict, List, Optional, Tuple
 
 from config import MAX_DOCUMENT_CHARS
 from data.documents import Document, first_nonempty, make_snippet
+
+logger = logging.getLogger(__name__)
 
 #: Header names we keep.  Parsing stops at the first blank line.
 _WANTED_HEADERS = {
@@ -48,11 +55,23 @@ class NewsgroupsCorpus:
     Attributes:
         documents: Indexable documents.
         categories: Sorted category names.
-        source: ``"20news-bydate"``, ``"20news-18828"`` or ``"synthetic"``.
-        root: Filesystem root that was read (``""`` for synthetic data).
+        source: ``"20news-bydate"``, ``"20news-18828"`` or
+            ``"20news-single-split"`` for a generic category-folder archive.
+        root: Filesystem root that was read.
+        duplicates_removed: Posts dropped because their body repeated an
+            earlier post.
+        duplicate_label_conflicts: Duplicate groups whose posts came from more
+            than one newsgroup (the first one was kept).
     """
 
-    __slots__ = ("documents", "categories", "source", "root")
+    __slots__ = (
+        "documents",
+        "categories",
+        "source",
+        "root",
+        "duplicates_removed",
+        "duplicate_label_conflicts",
+    )
 
     def __init__(
         self,
@@ -60,11 +79,15 @@ class NewsgroupsCorpus:
         categories: List[str],
         source: str,
         root: str = "",
+        duplicates_removed: int = 0,
+        duplicate_label_conflicts: int = 0,
     ) -> None:
         self.documents = documents
         self.categories = categories
         self.source = source
         self.root = root
+        self.duplicates_removed = duplicates_removed
+        self.duplicate_label_conflicts = duplicate_label_conflicts
 
     def __len__(self) -> int:
         """Number of documents.
@@ -109,7 +132,7 @@ def _detect_layout(root: str) -> Optional[Tuple[str, List[str]]]:
         if os.path.isdir(os.path.join(root, name)) and _looks_like_category(
             os.path.join(root, name)
         ):
-            return "20news-18828", [root]
+            return "20news-single-split", [root]
     return None
 
 
@@ -217,7 +240,7 @@ def load_newsgroups(
     limit: Optional[int] = None,
     per_category: Optional[int] = None,
 ) -> NewsgroupsCorpus:
-    """Load the 20 Newsgroups corpus from disk (or synthesise a fallback).
+    """Load the 20 Newsgroups corpus from disk.
 
     Args:
         root: Directory containing the extracted dataset.  Defaults to the
@@ -229,14 +252,15 @@ def load_newsgroups(
     Returns:
         A :class:`NewsgroupsCorpus`.
 
+    Raises:
+        FileNotFoundError: If no supported dataset layout is found.
+
     Complexity:
         Time O(total bytes read) for a full load; space O(total bytes kept).
         Documents are ordered by ``(category, filename)`` so that a smaller
         ``limit`` yields a strict prefix of a larger one -- benchmarks at 1k,
         2k, 5k, 10k and 18k documents therefore measure nested corpora.
     """
-    import data.synthetic as synthetic  # local import keeps loader deps light
-
     candidates: List[str] = []
     if root:
         candidates.append(root)
@@ -256,14 +280,21 @@ def load_newsgroups(
             used_root = candidate
             break
     if layout is None:
-        corpus = synthetic.generate_newsgroups_corpus(seed=7, per_category=per_category or 40)
-        return NewsgroupsCorpus(corpus, sorted({d.label for d in corpus}), "synthetic", "")
+        searched = ", ".join(candidates)
+        raise FileNotFoundError(
+            "20 Newsgroups dataset not found. Expected category folders under "
+            f"data/raw/20newsgroups. Searched: {searched}"
+        )
 
     layout_name, split_dirs = layout
     documents: List[Document] = []
     categories: List[str] = []
     seen_categories: Dict[str, bool] = {}
     next_id = 0
+    # body fingerprint -> [first external id, first label, conflict already counted]
+    seen_bodies: Dict[str, List[object]] = {}
+    duplicates_removed = 0
+    conflict_groups = 0
 
     for split_dir in split_dirs:
         split_name = os.path.basename(split_dir)
@@ -291,13 +322,25 @@ def load_newsgroups(
                 headers, body = parse_newsgroups_document(raw)
                 if len(body) < 20:
                     continue
+                external_id = f"{split_name}/{category}/{filename}"
+                fingerprint = hashlib.sha1(
+                    " ".join(body.split()).encode("utf-8", "replace")
+                ).hexdigest()
+                earlier = seen_bodies.get(fingerprint)
+                if earlier is not None:
+                    duplicates_removed += 1
+                    if earlier[1] != category and not earlier[2]:
+                        earlier[2] = True
+                        conflict_groups += 1
+                    continue
+                seen_bodies[fingerprint] = [external_id, category, False]
                 body = body[:MAX_DOCUMENT_CHARS]
                 subject = headers.get("subject", "")
                 documents.append(
                     Document(
                         doc_id=next_id,
-                        external_id=f"{split_name}/{category}/{filename}",
-                        text=body,
+                        external_id=external_id,
+                        text=f"{subject}\n{body}" if subject else body,
                         title=subject or f"{category}/{filename}",
                         label=category,
                         source="newsgroups",
@@ -312,7 +355,17 @@ def load_newsgroups(
             break
 
     categories.sort()
-    return NewsgroupsCorpus(documents, categories, layout_name, used_root)
+    if conflict_groups:
+        logger.warning(
+            "20 Newsgroups: dropped %d duplicate post(s); %d duplicate group(s) were "
+            "cross-posted to several newsgroups and carry conflicting labels "
+            "(kept the first occurrence of each)",
+            duplicates_removed,
+            conflict_groups,
+        )
+    return NewsgroupsCorpus(
+        documents, categories, layout_name, used_root, duplicates_removed, conflict_groups
+    )
 
 
 def _numeric_sort_key(name: str) -> Tuple[int, str]:

@@ -2,5 +2,5 @@
 
 | implementation | traversal time | nodes reached |
 |---|---|---|
-| custom BFS | 12.038 ms | 1759 nodes |
-| networkx.bfs_edges | 1.023 ms | 1759 nodes |
+| custom BFS | 8.368 ms | 1759 nodes |
+| networkx.bfs_edges | 0.775 ms | 1759 nodes |
