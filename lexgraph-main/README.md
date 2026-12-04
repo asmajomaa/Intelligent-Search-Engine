@@ -31,7 +31,7 @@ python main.py --query "which cases cite 06_584"
 python main.py --interactive
 python main.py --serve                                  # workbench UI at http://127.0.0.1:8000
 python -m benchmarks.run_all                            # every figure and table
-pytest                                                  # 284 tests
+pytest                                                  # 317 tests
 ```
 
 Python 3.10+ is required (`str | None` style typing is avoided, so 3.9 may work,
@@ -181,7 +181,7 @@ lexgraph_rag/
 │   ├── bench_graph.py        graph statistics, BFS scaling, depth profiles
 │   ├── compare_existing.py   vs dict / heapq / rank_bm25 / sklearn / networkx
 │   └── run_all.py            regenerates every figure and table
-├── tests/                    284 tests (pytest)
+├── tests/                    317 tests (pytest)
 │   └── synthetic_data.py     tiny fixtures for fast unit tests only
 │   └── test_data_loaders.py  ensures missing real corpora fail clearly
 ├── web/
@@ -199,9 +199,8 @@ lexgraph_rag/
     ├── defense_script.md     5-minute defense, measured numbers only
     ├── figures/              PNGs from the benchmarks
     ├── tables/               benchmark data, summary.json, test results
-    ├── diagrams/             Mermaid sources and SVG diagrams
+    ├── diagrams/             Mermaid sources and SVG diagrams (static files)
     ├── bm25_worked_example.py   regenerates the hand-traced example
-    ├── build_diagrams.py        writes the Mermaid and SVG diagrams
     └── generate_report.py       writes the per-function API table
 ```
 

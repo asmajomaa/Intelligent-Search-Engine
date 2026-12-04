@@ -66,7 +66,7 @@ the Python environment used for this run.
 
 ## Verification
 
-The full test suite passed: **284 tests**. The build, benchmark suite, and
+The full test suite passed: **317 tests**. The build, benchmark suite, and
 queries loaded the supplied datasets; the runtime no longer substitutes
 synthetic corpora when a dataset is missing.
 

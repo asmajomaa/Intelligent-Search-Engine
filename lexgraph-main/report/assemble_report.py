@@ -36,7 +36,7 @@ TITLE_PAGE = """# LEXGRAPH-RAG: A Hybrid Agentic Information Retrieval Engine
 > Its 18,719-post newsgroups measurements do not describe the supplied archive.
 >
 > **Reproduction.** `python main.py --build`, then `python -m benchmarks.run_all`
-> regenerates benchmark outputs; `pytest` runs the 284 tests.
+> regenerates benchmark outputs; `pytest` runs the 317 tests.
 
 """
 

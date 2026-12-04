@@ -11,7 +11,7 @@ Endpoints
 ``GET  /api/complexity`` the measured complexity table (from the report data)
 ``GET  /api/tests``      the last pytest run's structured results
 ``GET  /api/figures``    the report's figure and table inventory
-``POST /api/build``      rebuild the engine (guarded: long-running)
+``POST /api/build``      rebuild the engine (long-running; needs ``X-Build-Token``)
 ``GET  /static/<file>``  report figures served for the Complexity/Results tabs
 
 Every handler returns JSON with an ``error`` key on failure and an appropriate
@@ -19,22 +19,28 @@ status code, so the frontend can render failures instead of failing silently.
 
 Security note: the server binds to ``127.0.0.1`` by default and rejects
 requests whose ``Host`` header is not loopback, which blocks DNS-rebinding
-attacks against a developer's browser.  It is a local development tool, not a
+attacks against a developer's browser.  Every POST also rejects a non-loopback
+``Origin`` header, no CORS headers are ever sent (so browsers block cross-origin
+reads and the preflight for the custom token header fails), and ``/api/build``
+additionally requires the secret printed at startup (or ``$LEXGRAPH_BUILD_TOKEN``)
+in an ``X-Build-Token`` header, compared in constant time.  It is a local development tool, not a
 production service, and says so in the UI.
 """
 
 from __future__ import annotations
 
+import hmac
 import json
 import mimetypes
 import os
+import secrets
 import threading
 import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Dict, List, Optional, Tuple
 
-from config import PACKAGE_ROOT, REPORT_DIR, TABLES_DIR
+from config import HASH_LOAD_FACTOR_MAX, PACKAGE_ROOT, REPORT_DIR, TABLES_DIR
 
 #: Directory holding the served static page and its assets.
 WEB_DIR: str = os.path.join(str(PACKAGE_ROOT), "web")
@@ -106,6 +112,77 @@ def _quartiles(values: List[float]) -> Dict[str, float]:
         "max": ordered[-1],
         "mean": sum(ordered) / count,
     }
+
+
+#: Environment variable that fixes the build token across restarts.
+BUILD_TOKEN_ENV = "LEXGRAPH_BUILD_TOKEN"
+
+#: Secret required by ``POST /api/build``; empty means the endpoint is disabled.
+_BUILD_TOKEN: str = ""
+
+
+def configure_build_token(token: Optional[str] = None) -> str:
+    """Set the secret that guards ``POST /api/build``.
+
+    Args:
+        token: Explicit secret; defaults to ``$LEXGRAPH_BUILD_TOKEN`` and then to
+            a fresh random value.
+
+    Returns:
+        The active token.
+
+    Complexity: Time O(1); space O(1).
+    """
+    global _BUILD_TOKEN
+    _BUILD_TOKEN = token or os.environ.get(BUILD_TOKEN_ENV) or secrets.token_urlsafe(24)
+    return _BUILD_TOKEN
+
+
+def _token_matches(presented: str) -> bool:
+    """Constant-time comparison of a presented token with the configured one.
+
+    Args:
+        presented: Value of the ``X-Build-Token`` header.
+
+    Returns:
+        ``True`` only when a token is configured and equal.
+
+    Complexity: Time O(len(token)); space O(1).
+    """
+    if not _BUILD_TOKEN:
+        return False
+    return hmac.compare_digest(presented.encode("utf-8"), _BUILD_TOKEN.encode("utf-8"))
+
+
+#: Largest accepted request body; queries are a few hundred bytes.
+MAX_BODY_BYTES: int = 1 << 20
+
+#: Host names that identify this machine; ``""`` covers a missing ``Host`` header.
+LOOPBACK_HOSTS: Tuple[str, ...] = ("127.0.0.1", "localhost", "::1", "")
+
+
+def _hostname(value: str) -> str:
+    """Extract the lower-case host name from a ``Host`` or ``Origin`` value.
+
+    Handles ``name``, ``name:port``, ``[v6]``, ``[v6]:port`` and a bare ``v6``
+    literal, which a naive ``split(":")`` cuts to an empty string.
+
+    Args:
+        value: Header value, optionally with a scheme (``http://host:port``).
+
+    Returns:
+        The host name without brackets or port.
+
+    Complexity: Time O(len(value)); space O(len(value)).
+    """
+    host = value.strip().lower()
+    if "://" in host:
+        host = host.split("://", 1)[1].split("/", 1)[0]
+    if host.startswith("["):
+        return host[1:].split("]", 1)[0]
+    if host.count(":") > 1:
+        return host
+    return host.split(":", 1)[0]
 
 
 def info_payload() -> Dict[str, object]:
@@ -212,6 +289,145 @@ def query_payload(body: Dict[str, object]) -> Dict[str, object]:
     return payload
 
 
+def load_summary() -> Dict[str, object]:
+    """Read the last benchmark run from ``report/tables/summary.json``.
+
+    Returns:
+        The parsed summary, or an empty mapping when no run has been recorded.
+
+    Complexity:
+        Time O(file size); space O(file size).
+    """
+    path = os.path.join(str(TABLES_DIR), "summary.json")
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            return json.load(handle)
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+#: Queries timed live by the Complexity panel.
+LIVE_QUERIES: Tuple[str, ...] = (
+    "hockey playoffs goalie",
+    "graphics texture rendering",
+    "space shuttle orbit nasa",
+    "government tax policy",
+    "religion faith church",
+)
+
+
+def live_probe(engine: object) -> Dict[str, float]:
+    """Time the real engine right now, so the panel shows more than a stored run.
+
+    Args:
+        engine: The loaded engine.
+
+    Returns:
+        ``bm25_ms`` and ``bm25_postings`` (mean over :data:`LIVE_QUERIES`),
+        ``probe_ms`` (the K-Means assignment step) and, when the citation graph
+        resolves the seed, ``bfs_ms`` and ``bfs_reached``.  Missing keys mean
+        that probe could not run.
+
+    Complexity:
+        Time O(queries x P log K) plus one BFS; space O(corpus) transient.
+    """
+    live: Dict[str, float] = {}
+    try:
+        times: List[float] = []
+        postings: List[float] = []
+        for query in LIVE_QUERIES:
+            result = engine.query(  # type: ignore[attr-defined]
+                query, k=10, compare_baseline=False
+            )
+            times.append(float(result.total_ms))
+            postings.append(float(result.stats.get("postings_visited", 0.0)))
+        live["bm25_ms"] = sum(times) / len(times)
+        live["bm25_postings"] = sum(postings) / len(postings)
+        pruned = engine.query(  # type: ignore[attr-defined]
+            LIVE_QUERIES[0], mode="ml", k=10, probe_clusters=2, compare_baseline=False
+        )
+        if pruned.path == "ml":
+            live["probe_ms"] = float(pruned.stats.get("probe_ms", 0.0))
+        graph = engine.query("which cases cite 06_584", k=5)  # type: ignore[attr-defined]
+        if not graph.error:
+            live["bfs_ms"] = float(graph.stats.get("bfs_ms", 0.0))
+            live["bfs_reached"] = float(graph.stats.get("bfs_reached", 0.0))
+    except Exception:  # noqa: BLE001 - a failed probe must not hide the stored run
+        pass
+    return live
+
+
+def measured_notes(summary: Dict[str, object], live: Dict[str, float]) -> Dict[str, str]:
+    """One sentence of measured evidence per operation, from real runs only.
+
+    Args:
+        summary: Parsed ``summary.json`` (may be empty).
+        live: Result of :func:`live_probe`.
+
+    Returns:
+        Operation name -> note; an operation with no measurement is absent.
+
+    Complexity:
+        Time O(1); space O(operations).
+    """
+    notes: Dict[str, str] = {}
+    compare = summary.get("compare", {}) or {}
+    table = compare.get("hash")
+    if table:
+        notes["HashTable.put"] = (
+            f"{table['n']:,} inserts took {table['insert_ms']:.0f} ms; Python dict "
+            f"{table['dict_build_ms']:.1f} ms "
+            f"({table['insert_ms'] / table['dict_build_ms']:.0f}x slower)."
+        )
+        notes["HashTable.get"] = (
+            f"{table['n']:,} lookups took {table['lookup_ms']:.0f} ms; Python dict "
+            f"{table['dict_lookup_ms']:.1f} ms. Load factor {table['load_factor']:.2f}."
+        )
+    heap = compare.get("heap")
+    if heap:
+        notes["TopKHeap.push"] = (
+            f"Top-{heap['k']} of {heap['n']:,} scores: {heap['custom_ms']:.1f} ms; heapq "
+            f"{heap['heapq_ms']:.1f} ms; same result: {'yes' if heap['same_result'] else 'NO'}."
+        )
+    if "bm25_ms" in live:
+        notes["BM25.search"] = (
+            f"Live: {live['bm25_ms']:.2f} ms mean over {len(LIVE_QUERIES)} queries, "
+            f"{live['bm25_postings']:,.0f} postings visited on average."
+        )
+    bfs = compare.get("bfs") or {}
+    parts: List[str] = []
+    if bfs:
+        text = f"Benchmark: {bfs['custom_ms']:.1f} ms reaching {bfs['custom_reached']:,} nodes"
+        if isinstance(bfs.get("networkx"), dict):
+            text += f"; networkx {bfs['networkx']['ms']:.2f} ms"
+        parts.append(text + ".")
+    if "bfs_ms" in live:
+        parts.append(f"Live: {live['bfs_ms']:.1f} ms reaching {live['bfs_reached']:,.0f} cases.")
+    if parts:
+        notes["BFS"] = " ".join(parts)
+    kmeans = compare.get("kmeans")
+    fit = (summary.get("kmeans", {}) or {})
+    if kmeans and isinstance(kmeans.get("sklearn"), dict):
+        notes["KMeans.fit"] = (
+            f"{kmeans['sample']:,} documents: {kmeans['custom_ms'] / 1000:.1f} s; sklearn "
+            f"{kmeans['sklearn']['ms'] / 1000:.1f} s. Full corpus ran "
+            f"{fit.get('iterations', '?')} iterations."
+        )
+    if "probe_ms" in live:
+        notes["KMeans.predict_top_n"] = (
+            f"Live: {live['probe_ms']:.3f} ms to assign a query to 2 clusters."
+        )
+    probes = (summary.get("query_time", {}) or {}).get("probe", {})
+    if probes and "1" in probes:
+        first = probes["1"]
+        notes["agent cluster pruning"] = (
+            f"Probing 1 cluster: {first['speedup']:.2f}x faster, "
+            f"{first['recall'] * 100:.0f}% recall@10, "
+            f"{first['pool_fraction'] * 100:.0f}% of the corpus scored."
+        )
+    return notes
+
+
 def complexity_payload() -> Dict[str, object]:
     """Measured complexity data for the Complexity panel.
 
@@ -222,15 +438,7 @@ def complexity_payload() -> Dict[str, object]:
     Complexity:
         Time O(file size); space O(file size).
     """
-    summary: Dict[str, object] = {}
-    path = os.path.join(str(TABLES_DIR), "summary.json")
-    if os.path.exists(path):
-        try:
-            with open(path, "r", encoding="utf-8") as handle:
-                summary = json.load(handle)
-        except (OSError, json.JSONDecodeError):
-            summary = {}
-
+    summary = load_summary()
     engine = get_engine()
     operations = [
         {
@@ -246,8 +454,8 @@ def complexity_payload() -> Dict[str, object]:
             "structure": "hash table",
             "time": "O(1) expected",
             "space": "O(1)",
-            "why": "Same bucket probe; average chain length stays near 1.5 because "
-            "the load factor is capped at 0.75.",
+            "why": "Same bucket probe; the expected chain length equals the load "
+            f"factor, which a resize caps at {HASH_LOAD_FACTOR_MAX}.",
         },
         {
             "name": "TopKHeap.push",
@@ -299,8 +507,13 @@ def complexity_payload() -> Dict[str, object]:
         },
     ]
     news = engine.news_index  # type: ignore[attr-defined]
+    live = live_probe(engine)
+    notes = measured_notes(summary, live)
+    for operation in operations:
+        operation["measured"] = notes.get(str(operation["name"]), "")
     return {
         "operations": operations,
+        "live": live,
         "corpus": {
             "documents": news.N,
             "vocabulary": news.vocabulary_size(),
@@ -379,6 +592,7 @@ def figures_payload() -> Dict[str, object]:
         "figures": scan("figures", "figures", (".png", ".svg")),
         "tables": scan("tables", "tables", (".md", ".csv")),
         "diagrams": scan("diagrams", "diagrams", (".svg", ".png", ".md")),
+        "summary": load_summary(),
     }
 
 
@@ -391,9 +605,9 @@ def rebuild_payload() -> Dict[str, object]:
     Complexity:
         Time O(1) to start; the rebuild itself runs on a worker thread.
     """
-    if _BUILD_STATE["running"]:
-        return {"started": False, "reason": "a build is already running"}
     with _ENGINE_LOCK:
+        if _BUILD_STATE["running"]:
+            return {"started": False, "reason": "a build is already running"}
         _BUILD_STATE["running"] = True
         _BUILD_STATE["started"] = time.time()
         _BUILD_STATE["error"] = ""
@@ -422,6 +636,9 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
 
     server_version = "LexgraphRAG/1.0"
 
+    #: Seconds a connection may stall mid-request before its thread is released.
+    timeout = 30
+
     # -- helpers -----------------------------------------------------------
 
     def _host_is_local(self) -> bool:
@@ -433,8 +650,34 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
         Complexity:
             Time O(len(host)); space O(1).
         """
-        host = (self.headers.get("Host") or "").split(":")[0].strip().lower()
-        return host in ("127.0.0.1", "localhost", "::1", "")
+        return _hostname(self.headers.get("Host") or "") in LOOPBACK_HOSTS
+
+    def _content_length(self) -> Optional[int]:
+        """Validate the ``Content-Length`` header of a POST.
+
+        A negative value used to reach ``rfile.read`` and block the handler
+        thread waiting for a body that never arrives.
+
+        Returns:
+            The body length, or ``None`` after a 400/413 response was sent.
+
+        Complexity:
+            Time O(1); space O(1).
+        """
+        header = self.headers.get("Content-Length")
+        if header is None or not header.strip():
+            return 0
+        try:
+            length = int(header.strip())
+        except ValueError:
+            length = -1
+        if length < 0:
+            self._send_json({"error": "Content-Length must be a non-negative integer"}, 400)
+            return None
+        if length > MAX_BODY_BYTES:
+            self._send_json({"error": f"request body over {MAX_BODY_BYTES} bytes"}, 413)
+            return None
+        return length
 
     def _send_json(self, payload: object, status: int = 200) -> None:
         """Write a JSON response.
@@ -570,10 +813,16 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
             self._send_json({"error": "non-loopback Host header rejected"}, 403)
             return
         route = urllib.parse.urlparse(self.path).path
-        try:
-            length = int(self.headers.get("Content-Length") or 0)
-        except ValueError:
-            length = 0
+        origin = self.headers.get("Origin")
+        if origin is not None and _hostname(origin) not in LOOPBACK_HOSTS:
+            self._send_json({"error": "cross-origin request rejected"}, 403)
+            return
+        if route == "/api/build" and not _token_matches(self.headers.get("X-Build-Token") or ""):
+            self._send_json({"error": "missing or invalid X-Build-Token"}, 403)
+            return
+        length = self._content_length()
+        if length is None:
+            return
         raw = self.rfile.read(length) if length else b"{}"
         try:
             body = json.loads(raw.decode("utf-8") or "{}")
@@ -615,11 +864,13 @@ def serve(host: str = "127.0.0.1", port: int = 8000, rebuild: bool = False) -> N
         print("[serve] rebuilding engine...")
         save_engine(build_engine(verbose=True, progress=True))
 
+    token = configure_build_token()
     print("[serve] loading engine...")
     get_engine()
     server = ThreadingHTTPServer((host, port), WorkbenchHandler)
     print(f"[serve] LEXGRAPH-RAG workbench -> http://{host}:{port}/")
     print("[serve] endpoints: /api/info /api/query /api/tests /api/complexity /api/figures")
+    print(f"[serve] POST /api/build needs header X-Build-Token: {token}")
     print("[serve] Ctrl+C to stop")
     try:
         server.serve_forever()

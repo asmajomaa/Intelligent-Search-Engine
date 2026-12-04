@@ -44,136 +44,35 @@ document a `dict` costs 2.3 ms, `HashSetTable` costs 10.9 ms and the sort costs
 1.9 ms. The full build stayed at 193.00 s afterwards, with K-Means at the same
 inertia of 17888.09, i.e. the swap changed no result.
 
-## 4.2 Class diagram
+## 4.2 Build workflow
 
-Mermaid source: `report/diagrams/uml_class.mmd`. A hand-drawn SVG fallback
-(`report/diagrams/uml_class.svg`) exists so the diagram renders without a
-JavaScript runtime.
+Mermaid source: `report/diagrams/index_build.mmd`. The sequence below is what
+`python main.py --build` does, in order.
 
 ```mermaid
-classDiagram
-    class HashSetTable {
-        -List _buckets
-        -int _capacity
-        -int _size
-        +int collisions
-        +int chain_collisions
-        +int probes
-        +put(key, value) bool
-        +get(key, default) Any
-        +contains(key) bool
-        +delete(key) bool
-        +keys() Iterator
-        +load_factor float
-    }
+sequenceDiagram
+    participant C as CLI / API
+    participant E as engine.py
+    participant L as loaders
+    participant I as InvertedIndex
+    participant V as TFIDFVectorizer
+    participant K as KMeans
 
-    class PostingsTable {
-        +add_posting(term, doc_id, freq)
-        +get_postings(term) list
-        +document_frequency(term) int
-    }
-
-    class MinHeap {
-        -List _data
-        +push(item)
-        +pop() RankedItem
-        +peek() RankedItem
-    }
-
-    class TopKHeap {
-        +int k
-        +push(score, doc_id) bool
-        +get_top_k() list
-    }
-
-    class CitationGraph {
-        -HashSetTable _out
-        -HashSetTable _in
-        +add_node(node)
-        +add_edge(source, target, type)
-        +neighbors(node, direction, edge_type) list
-        +bfs_traverse(start, depth, type, direction) list
-        +shortest_path(a, b) list
-        +connected_component_size(node) int
-    }
-
-    class SparseVector {
-        +int dimension
-        +List indices
-        +List values
-        +dot(other) float
-        +cosine(other) float
-        +add(other) SparseVector
-        +scale(factor) SparseVector
-        +squared_distance(other) float
-    }
-
-    class InvertedIndex {
-        +PostingsTable postings
-        +List doc_lengths
-        +Tokenizer tokenizer
-        +N int
-        +average_document_length float
-        +add_document(doc)
-        +restrict(candidates) RestrictedView
-    }
-
-    class BM25 {
-        +float k1
-        +float b
-        +idf(df, N) float
-        +search(query, k) list
-        +score_document(query, doc_id) float
-        +explain(query, doc_id) list
-    }
-
-    class TFIDFVectorizer {
-        +int vocab_size
-        +Dict vocabulary
-        +List idf
-        +fit(documents) TFIDFVectorizer
-        +transform_text(text) SparseVector
-    }
-
-    class KMeans {
-        +int k
-        +List centroids
-        +List labels
-        +float inertia
-        +fit(vectors) KMeans
-        +predict(vector) int
-        +predict_top_n(vector, n) list
-    }
-
-    class ReActAgent {
-        +InvertedIndex news_index
-        +CitationGraph graph
-        +KMeans kmeans
-        +reason(query, mode) tuple
-        +act(query, intent, mode, k, probe, depth) tuple
-        +observe(path, payload, k) list
-        +run(query, mode, k, probe_clusters, bfs_depth) AgentResult
-    }
-
-    HashSetTable <|-- PostingsTable
-    MinHeap <-- TopKHeap
-    InvertedIndex *-- PostingsTable
-    InvertedIndex *-- Tokenizer
-    CitationGraph *-- HashSetTable
-    BM25 --> InvertedIndex
-    BM25 ..> TopKHeap
-    TFIDFVectorizer ..> SparseVector
-    KMeans --> SparseVector
-    ReActAgent --> InvertedIndex
-    ReActAgent --> CitationGraph
-    ReActAgent --> KMeans
-    ReActAgent --> TFIDFVectorizer
-    ReActAgent --> BM25
+    C->>E: build_engine()
+    E->>L: load_newsgroups() + load_legal_cases()
+    L-->>E: 18,719 docs, 3,890 cases, 3,077 edges
+    E->>I: build(news) [tokenise, hash put]
+    I-->>E: 112,184 terms
+    E->>I: build(legal)
+    I-->>E: 94,187 terms
+    E->>V: fit(news)
+    V-->>E: 5,000-term vocabulary
+    E->>V: transform(news)
+    V-->>E: 18,719 sparse unit vectors
+    E->>K: fit(vectors)
+    K-->>E: 20 centroids, labels, inertia
+    E-->>C: Engine (pickled to cache/engine.pkl)
 ```
-
-The architecture diagram (`report/diagrams/architecture.mmd` / `.svg`) shows the
-runtime picture — clients, the three paths, and which structures each path
-touches — rather than the static class graph above.
 
 ## 4.3 Every public function: input, output, time, space
 

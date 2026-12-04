@@ -111,6 +111,10 @@ def cmd_build(args: argparse.Namespace) -> int:
     return 0
 
 
+#: Printed instead of running a query when the requested result count is not positive.
+NO_RESULTS_MESSAGE = "[RESULT] k={k} requested: 0 results"
+
+
 def cmd_query(args: argparse.Namespace) -> int:
     """Run one query through the agent.
 
@@ -123,6 +127,10 @@ def cmd_query(args: argparse.Namespace) -> int:
     Complexity:
         Time dominated by the chosen retrieval path.
     """
+    if args.k <= 0:
+        print(NO_RESULTS_MESSAGE.format(k=args.k))
+        return 0
+
     from engine import get_engine
 
     engine = get_engine(rebuild=False, verbose=True)
@@ -224,6 +232,9 @@ def cmd_interactive(args: argparse.Namespace) -> int:
                 save_engine(engine)
             else:
                 print("unknown command; :help lists them")
+            continue
+        if k <= 0:
+            print(NO_RESULTS_MESSAGE.format(k=k))
             continue
         compare = args.compare or mode == "ml"
         result = engine.query(

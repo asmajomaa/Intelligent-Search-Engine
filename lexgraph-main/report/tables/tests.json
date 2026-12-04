@@ -1,10 +1,10 @@
 {
-  "passed": 284,
+  "passed": 317,
   "failed": 0,
   "skipped": 0,
-  "total": 284,
-  "duration_s": 2.28,
-  "collected_at": "2026-11-22 18:41:04",
+  "total": 317,
+  "duration_s": 10.63,
+  "collected_at": "2026-11-22 19:32:17",
   "exit_code": 0,
   "modules": {
     "test_agent": {
@@ -63,12 +63,22 @@
       "skipped": 0
     },
     "test_style": {
-      "passed": 47,
+      "passed": 49,
       "failed": 0,
       "skipped": 0
     },
     "test_tokenizer": {
       "passed": 42,
+      "failed": 0,
+      "skipped": 0
+    },
+    "test_web_payloads": {
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    },
+    "test_web_server": {
+      "passed": 26,
       "failed": 0,
       "skipped": 0
     }
@@ -1522,6 +1532,18 @@
     },
     {
       "file": "tests/test_style.py",
+      "name": "test_lines_are_within_the_declared_limit[test_web_payloads.py]",
+      "status": "PASSED",
+      "module": "test_style"
+    },
+    {
+      "file": "tests/test_style.py",
+      "name": "test_lines_are_within_the_declared_limit[test_web_server.py]",
+      "status": "PASSED",
+      "module": "test_style"
+    },
+    {
+      "file": "tests/test_style.py",
       "name": "test_the_limit_is_declared_in_pyproject",
       "status": "PASSED",
       "module": "test_style"
@@ -1777,7 +1799,193 @@
       "name": "test_stop_table_is_sorted_and_free_of_duplicates",
       "status": "PASSED",
       "module": "test_tokenizer"
+    },
+    {
+      "file": "tests/test_web_payloads.py",
+      "name": "test_measured_notes_quote_the_recorded_numbers",
+      "status": "PASSED",
+      "module": "test_web_payloads"
+    },
+    {
+      "file": "tests/test_web_payloads.py",
+      "name": "test_measured_notes_never_invent_a_missing_measurement",
+      "status": "PASSED",
+      "module": "test_web_payloads"
+    },
+    {
+      "file": "tests/test_web_payloads.py",
+      "name": "test_load_summary_is_empty_without_a_run",
+      "status": "PASSED",
+      "module": "test_web_payloads"
+    },
+    {
+      "file": "tests/test_web_payloads.py",
+      "name": "test_figures_payload_carries_the_real_summary",
+      "status": "PASSED",
+      "module": "test_web_payloads"
+    },
+    {
+      "file": "tests/test_web_payloads.py",
+      "name": "test_page_has_exactly_the_three_requested_tabs",
+      "status": "PASSED",
+      "module": "test_web_payloads"
+    },
+    {
+      "file": "tests/test_web_server.py",
+      "name": "test_hostname_parsing[localhost:8000-localhost]",
+      "status": "PASSED",
+      "module": "test_web_server"
+    },
+    {
+      "file": "tests/test_web_server.py",
+      "name": "test_hostname_parsing[127.0.0.1-127.0.0.1]",
+      "status": "PASSED",
+      "module": "test_web_server"
+    },
+    {
+      "file": "tests/test_web_server.py",
+      "name": "test_hostname_parsing[[::1]:8000-::1]",
+      "status": "PASSED",
+      "module": "test_web_server"
+    },
+    {
+      "file": "tests/test_web_server.py",
+      "name": "test_hostname_parsing[[::1]-::1]",
+      "status": "PASSED",
+      "module": "test_web_server"
+    },
+    {
+      "file": "tests/test_web_server.py",
+      "name": "test_hostname_parsing[::1-::1]",
+      "status": "PASSED",
+      "module": "test_web_server"
+    },
+    {
+      "file": "tests/test_web_server.py",
+      "name": "test_hostname_parsing[http://[::1]:8000-::1]",
+      "status": "PASSED",
+      "module": "test_web_server"
+    },
+    {
+      "file": "tests/test_web_server.py",
+      "name": "test_hostname_parsing[https://evil.example-evil.example]",
+      "status": "PASSED",
+      "module": "test_web_server"
+    },
+    {
+      "file": "tests/test_web_server.py",
+      "name": "test_hostname_parsing[-]",
+      "status": "PASSED",
+      "module": "test_web_server"
+    },
+    {
+      "file": "tests/test_web_server.py",
+      "name": "test_loopback_hosts_are_served[[::1]:8000]",
+      "status": "PASSED",
+      "module": "test_web_server"
+    },
+    {
+      "file": "tests/test_web_server.py",
+      "name": "test_loopback_hosts_are_served[[::1]]",
+      "status": "PASSED",
+      "module": "test_web_server"
+    },
+    {
+      "file": "tests/test_web_server.py",
+      "name": "test_loopback_hosts_are_served[localhost:8000]",
+      "status": "PASSED",
+      "module": "test_web_server"
+    },
+    {
+      "file": "tests/test_web_server.py",
+      "name": "test_loopback_hosts_are_served[127.0.0.1:1]",
+      "status": "PASSED",
+      "module": "test_web_server"
+    },
+    {
+      "file": "tests/test_web_server.py",
+      "name": "test_foreign_hosts_are_rejected[evil.example]",
+      "status": "PASSED",
+      "module": "test_web_server"
+    },
+    {
+      "file": "tests/test_web_server.py",
+      "name": "test_foreign_hosts_are_rejected[evil.example:80]",
+      "status": "PASSED",
+      "module": "test_web_server"
+    },
+    {
+      "file": "tests/test_web_server.py",
+      "name": "test_foreign_hosts_are_rejected[[2001:db8::1]:80]",
+      "status": "PASSED",
+      "module": "test_web_server"
+    },
+    {
+      "file": "tests/test_web_server.py",
+      "name": "test_build_without_token_is_forbidden",
+      "status": "PASSED",
+      "module": "test_web_server"
+    },
+    {
+      "file": "tests/test_web_server.py",
+      "name": "test_cross_origin_build_is_forbidden_even_with_the_token",
+      "status": "PASSED",
+      "module": "test_web_server"
+    },
+    {
+      "file": "tests/test_web_server.py",
+      "name": "test_cross_origin_query_is_forbidden",
+      "status": "PASSED",
+      "module": "test_web_server"
+    },
+    {
+      "file": "tests/test_web_server.py",
+      "name": "test_build_with_token_and_local_origin_starts",
+      "status": "PASSED",
+      "module": "test_web_server"
+    },
+    {
+      "file": "tests/test_web_server.py",
+      "name": "test_unconfigured_token_disables_build",
+      "status": "PASSED",
+      "module": "test_web_server"
+    },
+    {
+      "file": "tests/test_web_server.py",
+      "name": "test_bad_content_length_gets_400_not_a_hang[-1]",
+      "status": "PASSED",
+      "module": "test_web_server"
+    },
+    {
+      "file": "tests/test_web_server.py",
+      "name": "test_bad_content_length_gets_400_not_a_hang[-100]",
+      "status": "PASSED",
+      "module": "test_web_server"
+    },
+    {
+      "file": "tests/test_web_server.py",
+      "name": "test_bad_content_length_gets_400_not_a_hang[abc]",
+      "status": "PASSED",
+      "module": "test_web_server"
+    },
+    {
+      "file": "tests/test_web_server.py",
+      "name": "test_oversized_body_gets_413",
+      "status": "PASSED",
+      "module": "test_web_server"
+    },
+    {
+      "file": "tests/test_web_server.py",
+      "name": "test_cli_with_non_positive_k_returns_zero_results[0]",
+      "status": "PASSED",
+      "module": "test_web_server"
+    },
+    {
+      "file": "tests/test_web_server.py",
+      "name": "test_cli_with_non_positive_k_returns_zero_results[-3]",
+      "status": "PASSED",
+      "module": "test_web_server"
     }
   ],
-  "tail": "tests/test_tokenizer.py::test_stop_table_is_sorted_and_free_of_duplicates PASSED [100%]\n\n============================= 284 passed in 1.54s ============================="
+  "tail": "tests/test_web_server.py::test_cli_with_non_positive_k_returns_zero_results[-3] PASSED [100%]\n\n============================= 317 passed in 9.84s ============================="
 }

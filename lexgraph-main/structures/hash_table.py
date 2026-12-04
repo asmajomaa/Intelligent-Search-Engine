@@ -53,57 +53,18 @@ def _mix64(value: int) -> int:
 
 
 class _Entry:
-    """One chained node.
-
-    Attributes:
-        key: The stored key.
-        value: The stored value.
-        next: The next node in this bucket's chain, or ``None``.
-
-    Space: O(1) per entry.
-    """
+   
 
     __slots__ = ("key", "value", "next")
 
     def __init__(self, key: Any, value: Any, next_entry: Optional["_Entry"]) -> None:
-        """Create one chain node.
-
-        Args:
-            key: The stored key.
-            value: The stored value.
-            next_entry: The next node in this bucket's chain, or ``None``.
-
-        Complexity: Time O(1); space O(1).
-        """
         self.key = key
         self.value = value
         self.next = next_entry
 
 
 def polynomial_hash(key: str, base: int = HASH_BASE, modulus: int = HASH_MODULUS) -> int:
-    """Compute the polynomial rolling hash of ``key``.
 
-    Uses Horner's rule: ``h_0 = 0``, ``h_{i+1} = (h_i * base + ord(c_i)) mod p``.
-    The result is therefore the polynomial evaluation
-    ``sum(ord(c_i) * base**(L-1-i)) mod p`` -- the leftmost character carries
-    the highest weight, exactly like positional notation.
-
-    Args:
-        key: The string to hash.
-        base: Multiplicative base (default 31).
-        modulus: Prime modulus (default ``2**61 - 1``).
-
-    Returns:
-        A non-negative integer in ``[0, modulus)``.
-
-    Complexity:
-        Time O(L) where L = ``len(key)``; space O(1).
-
-    Why base 31: for lower-case ASCII the distinct character values are
-    consecutive, so ``31 * h`` separates anagrams far better than base 2 while
-    staying small enough that ``h * base`` plus a codepoint fits in a single
-    Python machine word for typical token lengths.
-    """
     h = 0
     for ch in key:
         h = (h * base + ord(ch)) % modulus
@@ -111,22 +72,7 @@ def polynomial_hash(key: str, base: int = HASH_BASE, modulus: int = HASH_MODULUS
 
 
 def hash_key(key: Any) -> int:
-    """Hash any key of the types the engine uses.
-
-    Strings take the polynomial rolling hash above; integers are mixed through
-    a SplitMix64 finaliser; tuples are folded element by element.  The integer
-    branch matters because several engine tables are keyed by document id,
-    cluster id or column id, and ``k mod p`` alone would leave the low bits of
-    a small-range integer set unchanged.
-
-    Args:
-        key: A ``str``, an ``int`` or a (non-empty) tuple of those.
-
-    Returns:
-        A non-negative integer in ``[0, modulus)``.
-
-    Raises:
-        TypeError: For any other key type, or an empty tuple.
+    """
 
     Complexity:
         Time O(len(key)) for a string, O(1) for an integer, O(number of

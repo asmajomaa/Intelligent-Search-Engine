@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
 <title>LEXGRAPH-RAG workbench</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
@@ -125,26 +126,12 @@ ol.res li{border:1px solid var(--line);border-radius:6px;padding:9px 12px;displa
 .msg{padding:14px;border-radius:6px;border:1px solid var(--line);color:var(--muted)}
 .err{border-color:var(--bad);color:var(--bad)}
 
-/* ---------- tests view ---------- */
+/* ---------- stat tiles ---------- */
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
 .tile{padding:12px 14px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
 .tile strong{display:block;font-size:1.7rem;font-variant-numeric:tabular-nums;letter-spacing:-.02em;line-height:1.15}
 .tile span{font-size:.8rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
 .tile.ok strong{color:var(--ok)} .tile.bad strong{color:var(--bad)}
-.modlist{display:grid;gap:8px;margin-top:4px}
-.modrow{display:grid;grid-template-columns:150px 1fr 62px;gap:12px;align-items:center;font-size:.86rem}
-.modrow .name{font-family:var(--mono);font-size:.8rem;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.bar{height:8px;background:var(--track);border-radius:99px;overflow:hidden;display:flex}
-.bar i{display:block;height:100%}
-.bar i.pass{background:var(--ok)} .bar i.fail{background:var(--bad)}
-.modrow .num{font-variant-numeric:tabular-nums;color:var(--muted);text-align:right;font-size:.8rem}
-.testlist{margin-top:14px;border-top:1px solid var(--line);padding-top:12px;max-height:420px;overflow:auto;display:grid;gap:2px}
-.testrow{display:grid;grid-template-columns:58px 1fr;gap:10px;padding:4px 2px;font-size:.82rem;border-radius:4px}
-.testrow:hover{background:var(--subtle)}
-.testrow .st{font-family:var(--mono);font-size:.72rem;font-weight:500;letter-spacing:.02em}
-.testrow.pass .st{color:var(--ok)} .testrow.fail .st{color:var(--bad)} .testrow.skip .st{color:var(--muted)}
-.testrow .tid{font-family:var(--mono);font-size:.78rem;color:var(--muted);word-break:break-all}
-
 /* ---------- complexity view ---------- */
 .tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
 table{border-collapse:collapse;width:100%;font-size:.86rem;background:var(--panel)}
@@ -197,7 +184,6 @@ figure figcaption{padding:9px 12px;font-size:.8rem;color:var(--muted);border-top
 
   <nav class="tabs" role="tablist" aria-label="Workbench sections">
     <button role="tab" id="tab-search" aria-controls="view-search" aria-selected="true" data-view="search">Search</button>
-    <button role="tab" id="tab-tests" aria-controls="view-tests" aria-selected="false" data-view="tests">Tests<span class="count" data-count="tests"></span></button>
     <button role="tab" id="tab-complexity" aria-controls="view-complexity" aria-selected="false" data-view="complexity">Complexity</button>
     <button role="tab" id="tab-results" aria-controls="view-results" aria-selected="false" data-view="results">Results</button>
   </nav>
@@ -230,23 +216,6 @@ figure figcaption{padding:9px 12px;font-size:.8rem;color:var(--muted);border-top
     <div id="out"><div class="msg">Run a query to see ranked results, the agent's reasoning log, and timings.</div></div>
   </section>
 
-  <!-- ============================ TESTS ============================ -->
-  <section class="view" id="view-tests" role="tabpanel" aria-labelledby="tab-tests" hidden>
-    <div class="stack">
-      <div class="tiles" id="test-tiles"></div>
-      <div class="card">
-        <h2>Coverage by module</h2>
-        <p class="lede">Every structure and algorithm has its own suite. A green bar means every test in that module passed.</p>
-        <div class="modlist" id="test-mods"><div class="skeleton"></div></div>
-      </div>
-      <div class="card">
-        <h2>Test results</h2>
-        <p class="lede" id="test-meta">Loading the last run.</p>
-        <div class="testlist" id="test-list"></div>
-      </div>
-    </div>
-  </section>
-
   <!-- ========================== COMPLEXITY ========================== -->
   <section class="view" id="view-complexity" role="tabpanel" aria-labelledby="tab-complexity" hidden>
     <div class="stack">
@@ -258,27 +227,27 @@ figure figcaption{padding:9px 12px;font-size:.8rem;color:var(--muted);border-top
         </div>
         <div class="card">
           <h2>Query time vs corpus size</h2>
-          <p class="lede">Measured, log scale. The indexed line grows far slower than the scan.</p>
+          <p class="lede" id="scale-lede">Measured, log scale.</p>
           <svg class="scalechart" id="scalechart" viewBox="0 0 440 220" role="img" aria-label="Query time against corpus size"></svg>
           <div class="legend">
             <span><i style="background:var(--rel)"></i>custom index + BM25</span>
-            <span><i style="background:var(--bad)"></i>naive linear scan</span>
+            <span><i style="background:var(--bad)"></i>linear scan, pre-tokenised documents</span>
           </div>
         </div>
       </div>
       <div class="card">
         <h2>Operation costs</h2>
-        <p class="lede">Every public entry point, its measured behaviour, and why that size follows from the data structure.</p>
+        <p class="lede">Every public entry point: the bound, why it holds, and a number measured on this project (benchmark run or live on this server).</p>
         <div class="tablewrap">
           <table>
-            <thead><tr><th>Operation</th><th>Structure</th><th class="mono">Time</th><th class="mono">Space</th><th>Why</th></tr></thead>
+            <thead><tr><th>Operation</th><th>Structure</th><th class="mono">Time</th><th class="mono">Space</th><th>Why</th><th>Measured</th></tr></thead>
             <tbody id="ops-body"></tbody>
           </table>
         </div>
       </div>
       <div class="card">
         <h2>Measured highlights</h2>
-        <p class="lede">Numbers copied from the last benchmark run, not estimated.</p>
+        <p class="lede">Live figures are timed when this tab loads; the rest are copied from the last benchmark run.</p>
         <div class="tiles" id="measured-tiles"></div>
       </div>
     </div>
@@ -287,6 +256,11 @@ figure figcaption{padding:9px 12px;font-size:.8rem;color:var(--muted);border-top
   <!-- =========================== RESULTS =========================== -->
   <section class="view" id="view-results" role="tabpanel" aria-labelledby="tab-results" hidden>
     <div class="stack">
+      <div class="card">
+        <h2>Measured results</h2>
+        <p class="lede">Read from <code>report/tables/summary.json</code>, the output of the last benchmark run.</p>
+        <div id="result-tables"><div class="skeleton"></div></div>
+      </div>
       <div class="card">
         <h2>Figures</h2>
         <p class="lede">Generated by <code>python -m benchmarks.run_all</code>. Each one is drawn from the run that produced the report's numbers.</p>
@@ -300,7 +274,7 @@ figure figcaption{padding:9px 12px;font-size:.8rem;color:var(--muted);border-top
         </div>
         <div class="card">
           <h2>Diagrams</h2>
-          <p class="lede">Architecture and UML, from <code>report/diagrams/</code>.</p>
+          <p class="lede">Build workflow, from <code>report/diagrams/</code>.</p>
           <div class="filelist" id="diagram-list"></div>
         </div>
       </div>
@@ -322,8 +296,8 @@ const EXAMPLES = [
 let mode = 'baseline';
 
 /* ---------- tabs ---------- */
-const VIEWS = ['search', 'tests', 'complexity', 'results'];
-const LOADERS = { tests: loadTests, complexity: loadComplexity, results: loadResults };
+const VIEWS = ['search', 'complexity', 'results'];
+const LOADERS = { complexity: loadComplexity, results: loadResults };
 const loaded = {};
 
 function showView(name) {
@@ -440,59 +414,12 @@ $('#f').addEventListener('submit', async e => {
     }
     $('#out').innerHTML = html + renderLog(runs);
   } catch (err) {
+    light('');
     $('#out').innerHTML = `<div class="msg err">${esc(err.message)}</div>`;
   } finally {
     $('#go').disabled = false;
   }
 });
-
-/* ---------- tests view ---------- */
-const STATUS_CLASS = {PASSED: 'pass', FAILED: 'fail', ERROR: 'fail', SKIPPED: 'skip', XFAIL: 'skip', XPASS: 'pass'};
-
-async function loadTests() {
-  let data;
-  try {
-    const r = await fetch('/api/tests');
-    data = await r.json();
-  } catch (err) {
-    $('#test-meta').textContent = 'Could not reach the server: ' + err.message;
-    return;
-  }
-  if (!data.available) {
-    $('#test-tiles').innerHTML = `<div class="msg" style="grid-column:1/-1">${esc(data.hint || 'No test results yet.')}</div>`;
-    $('#test-mods').innerHTML = '';
-    $('#test-meta').textContent = 'Run the suite, then reload this tab.';
-    return;
-  }
-  const empty = (data.total || 0) === 0;
-  $('#test-tiles').innerHTML = [
-    ['ok', data.passed, 'passed'],
-    [data.failed ? 'bad' : 'ok', data.failed, 'failed'],
-    ['', data.total, 'total tests'],
-    ['', data.duration_s.toFixed(2) + 's', 'wall time']
-  ].map(([cls, value, label]) =>
-    `<div class="tile ${cls}"><strong>${esc(value)}</strong><span>${esc(label)}</span></div>`).join('');
-  $$('[data-count="tests"]').forEach(el => { el.textContent = empty ? '' : data.total; });
-
-  const modules = Object.entries(data.modules || {}).sort((a, b) =>
-    (b[1].passed + b[1].failed) - (a[1].passed + a[1].failed));
-  $('#test-mods').innerHTML = modules.map(([name, counts]) => {
-    const total = counts.passed + counts.failed + counts.skipped || 1;
-    const pw = 100 * counts.passed / total, fw = 100 * counts.failed / total;
-    return `<div class="modrow">
-      <span class="name" title="${esc(name)}">${esc(name)}</span>
-      <span class="bar"><i class="pass" style="width:${pw}%"></i><i class="fail" style="width:${fw}%"></i></span>
-      <span class="num">${counts.passed}/${total}</span>
-    </div>`;
-  }).join('') || '<div class="msg">No per-module data.</div>';
-
-  $('#test-meta').textContent =
-    `Collected ${data.collected_at} · pytest exit code ${data.exit_code} · ${data.total} tests in ${data.duration_s}s`;
-  $('#test-list').innerHTML = (data.tests || []).map(t => {
-    const cls = STATUS_CLASS[t.status] || 'skip';
-    return `<div class="testrow ${cls}"><span class="st">${esc(t.status)}</span><span class="tid">${esc(t.file)}::${esc(t.name)}</span></div>`;
-  }).join('') || '<div class="msg">No individual test rows.</div>';
-}
 
 /* ---------- complexity view ---------- */
 function svgScale(value, min, max, size) {
@@ -538,7 +465,7 @@ async function loadComplexity() {
     const r = await fetch('/api/complexity');
     data = await r.json();
   } catch (err) {
-    $('#ops-body').innerHTML = `<tr><td colspan="5" class="why">Could not reach the server: ${esc(err.message)}</td></tr>`;
+    $('#ops-body').innerHTML = `<tr><td colspan="6" class="why">Could not reach the server: ${esc(err.message)}</td></tr>`;
     return;
   }
   const corpus = data.corpus || {};
@@ -555,16 +482,31 @@ async function loadComplexity() {
   $('#ops-body').innerHTML = (data.operations || []).map(op =>
     `<tr><td class="mono">${esc(op.name)}</td><td>${esc(op.structure)}</td>` +
     `<td class="mono">${esc(op.time)}</td><td class="mono">${esc(op.space)}</td>` +
-    `<td class="why">${esc(op.why)}</td></tr>`).join('');
+    `<td class="why">${esc(op.why)}</td>` +
+    `<td class="why">${op.measured ? esc(op.measured) : '<i>no run recorded</i>'}</td></tr>`).join('');
 
   const measured = data.measured || {};
   renderScaleChart(measured.scalability);
+  const scale = measured.scalability || {};
+  if (scale.sizes && scale.sizes.length) {
+    $('#scale-lede').textContent =
+      `Measured, log scale. Corpus shuffled with seed ${scale.shuffle_seed}; the index and the scan ` +
+      `returned the same top 10 for ${(100 * scale.top10_agreement).toFixed(0)}% of checked queries.`;
+  }
   const graph = measured.graph || {};
   const ml = measured.baseline_vs_ml || {};
   const km = measured.kmeans || {};
   const probeStats = ml.probe || {};
   const bestProbe = Object.keys(probeStats).sort((a, b) => probeStats[b].speedup - probeStats[a].speedup)[0];
   const tiles = [];
+  const live = data.live || {};
+  if (live.bm25_ms != null) tiles.push([live.bm25_ms.toFixed(2) + ' ms', 'BM25 query, timed live']);
+  if (live.bfs_ms != null) tiles.push([live.bfs_ms.toFixed(1) + ' ms', `BFS reaching ${live.bfs_reached} cases, live`]);
+  if (scale.sizes && scale.sizes.length) {
+    const last = scale.sizes.length - 1;
+    tiles.push([(scale.naive_mean_ms[last] / scale.custom_mean_ms[last]).toFixed(1) + '×',
+      `index vs scan at ${scale.sizes[last].toLocaleString()} docs`]);
+  }
   if (graph.nodes) tiles.push([graph.nodes.toLocaleString(), 'legal cases'], [graph.edges.toLocaleString(), 'citation edges']);
   if (km.metrics) {
     tiles.push([Number(km.metrics.purity).toFixed(3), 'cluster purity']);
@@ -581,13 +523,69 @@ async function loadComplexity() {
 
 /* ---------- results view ---------- */
 const FIGURE_CAPTIONS = {
-  'fig_1_query_time_vs_size.png': 'Query time against corpus size, custom index versus a naive scan.',
+  'fig_1_query_time_vs_size.png': 'Query time against corpus size, custom index versus a scan of pre-tokenised documents.',
+  'fig_5_comparison.png': 'The custom structures against Python and library equivalents.',
   'fig_2_baseline_vs_ml.png': 'Speedup, recall and corpus share for the pruned path.',
   'fig_3a_kmeans_inertia.png': 'K-Means inertia per iteration (log scale).',
   'fig_3b_kmeans_scatter.png': 'PCA projection coloured by cluster and by true newsgroup.',
   'fig_3c_kmeans_confusion.png': 'Cluster against true newsgroup, as a heatmap.',
   'fig_4_bfs_scaling.png': 'BFS traversal time against V + E.'
 };
+
+function grid(head, rows) {
+  const th = head.map(h => `<th>${esc(h)}</th>`).join('');
+  const tr = rows.map(r => '<tr>' + r.map(c => `<td class="mono">${esc(c)}</td>`).join('') + '</tr>').join('');
+  return `<div class="tablewrap"><table><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table></div>`;
+}
+
+function renderSummary(s) {
+  if (!s || !s.scalability) {
+    return '<div class="msg">No benchmark run recorded. Run `python -m benchmarks.run_all`.</div>';
+  }
+  const f = (v, d) => Number(v).toFixed(d);
+  const sc = s.scalability, probes = (s.query_time || {}).probe || {}, km = s.kmeans || {};
+  const m = km.metrics || {}, g = s.graph || {}, c = s.compare || {};
+  const parts = [];
+  parts.push('<p class="lede"><b>Query time vs corpus size</b> (indexed BM25 vs a scan of pre-tokenised documents; ' +
+    `shuffle seed ${esc(sc.shuffle_seed)})</p>` +
+    grid(['documents', 'index (ms)', 'scan (ms)', 'speedup'], sc.sizes.map((n, i) =>
+      [n.toLocaleString(), f(sc.custom_mean_ms[i], 3), f(sc.naive_mean_ms[i], 3),
+       f(sc.naive_mean_ms[i] / sc.custom_mean_ms[i], 1) + '×'])));
+  if (Object.keys(probes).length) {
+    parts.push(`<p class="lede"><b>K-Means pruning</b> (${esc(s.query_time.queries)} sampled queries, top 10)</p>` +
+      grid(['clusters probed', 'speedup', 'recall@10', 'documents in probed clusters', 'documents scored', 'fell back to baseline'],
+        Object.entries(probes).map(([p, e]) =>
+          [p, f(e.speedup, 2) + '×', f(100 * e.recall, 1) + '%', f(100 * e.pool_fraction, 1) + '%',
+           f(100 * e.scored_fraction, 1) + '%',
+           (e.fallbacks ?? 0) + ' queries'])));
+  }
+  if (m.purity != null) {
+    parts.push('<p class="lede"><b>K-Means clustering quality</b> (20 newsgroups as ground truth)</p>' +
+      grid(['purity', 'NMI', 'ARI', 'iterations', 'stopped by', 'inertia', 'largest cluster'],
+        [[f(m.purity, 4), f(m.nmi, 4), f(m.ari, 4), km.iterations, km.converged,
+          Number(km.inertia).toLocaleString(undefined, {maximumFractionDigits: 1}),
+          f(100 * m.largest_cluster_fraction, 0) + '% of posts']]));
+  }
+  if (g.nodes) {
+    parts.push('<p class="lede"><b>Citation graph</b></p>' +
+      grid(['cases', 'edges', 'citation records', 'unresolved', 'isolated cases'],
+        [[g.nodes, g.edges, g.citation_records, g.unresolved, g.isolated].map(v => Number(v).toLocaleString())]));
+  }
+  const rows = [];
+  if (c.hash) rows.push(['hash table insert', f(c.hash.insert_ms, 0) + ' ms', f(c.hash.dict_build_ms, 1) + ' ms', `dict, ${c.hash.n.toLocaleString()} keys`]);
+  if (c.hash) rows.push(['hash table lookup', f(c.hash.lookup_ms, 0) + ' ms', f(c.hash.dict_lookup_ms, 1) + ' ms', 'dict']);
+  if (c.heap) rows.push(['top-k heap', f(c.heap.custom_ms, 1) + ' ms', f(c.heap.heapq_ms, 1) + ' ms', `heapq, k=${c.heap.k}`]);
+  if (c.bm25 && c.bm25.sklearn_tfidf) rows.push(['BM25 query', f(c.bm25.custom_ms_per_query, 2) + ' ms',
+    f(c.bm25.sklearn_tfidf.query_ms, 1) + ' ms', `sklearn tf-idf + cosine; top-10 overlap ${f(100 * c.bm25.sklearn_tfidf.overlap_at_k, 0)}%`]);
+  if (c.kmeans && c.kmeans.sklearn && c.kmeans.sklearn.ms) rows.push(['K-Means fit', f(c.kmeans.custom_ms / 1000, 1) + ' s',
+    f(c.kmeans.sklearn.ms / 1000, 1) + ' s', `sklearn n_init=1, ${c.kmeans.sample.toLocaleString()} stratified posts`]);
+  if (c.bfs && c.bfs.networkx) rows.push(['BFS traversal', f(c.bfs.custom_ms, 1) + ' ms', f(c.bfs.networkx.ms, 2) + ' ms', 'networkx']);
+  if (rows.length) {
+    parts.push('<p class="lede"><b>Custom structures vs standard libraries</b></p>' +
+      grid(['operation', 'this project', 'reference', 'reference is'], rows));
+  }
+  return parts.join('');
+}
 
 function fileRow(entry) {
   const size = entry.bytes >= 1024 ? (entry.bytes / 1024).toFixed(0) + ' kB' : entry.bytes + ' B';
@@ -601,8 +599,10 @@ async function loadResults() {
     data = await r.json();
   } catch (err) {
     $('#figure-grid').innerHTML = `<div class="msg err">Could not reach the server: ${esc(err.message)}</div>`;
+    $('#result-tables').innerHTML = '';
     return;
   }
+  $('#result-tables').innerHTML = renderSummary(data.summary);
   const figures = data.figures || [];
   $('#figure-grid').innerHTML = figures.length ? figures.map(f =>
     `<figure><a href="${esc(f.url)}" target="_blank" rel="noopener"><img src="${esc(f.url)}" alt="${esc(FIGURE_CAPTIONS[f.name] || f.name)}" loading="lazy"></a>` +
@@ -611,7 +611,7 @@ async function loadResults() {
   $('#table-list').innerHTML = (data.tables || []).map(fileRow).join('') ||
     '<div class="msg">No tables yet.</div>';
   $('#diagram-list').innerHTML = (data.diagrams || []).map(fileRow).join('') ||
-    '<div class="msg">No diagrams yet. Run `python -m report.build_diagrams`.</div>';
+    '<div class="msg">No diagrams found in report/diagrams/.</div>';
 }
 
 /* ---------- boot ---------- */

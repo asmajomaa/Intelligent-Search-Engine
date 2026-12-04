@@ -457,4 +457,4 @@ The hash table is compared with `dict` under random insert/delete sequences;
 `TopKHeap` with a full sort for every `k` in `{1, 3, 10, 500, 1000}`; BM25 with
 `rank_bm25` at the same tokenisation; BFS on cycles, disconnected graphs, depth
 limits and both directions; K-Means on synthetic blobs; and the architecture
-rule by AST parsing. 284 tests, all passing.
+rule by AST parsing. 317 tests, all passing.
